@@ -8,7 +8,7 @@
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="config.js"></script>
+  <script src="config.js"></script>\n  <script src="course-api.js" defer></script>
   <script src="auth-service.js" defer></script>
   <script src="cloud-service.js" defer></script>
   <script src="cloud-workflow.js" defer></script>
@@ -260,15 +260,13 @@
   <dialog class="booking-dialog" id="bookingDialog" aria-labelledby="bookingTitle">
     <form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭">×</button></form>
     <span class="section-index">REQUEST / RESERVATION</span><h2 id="bookingTitle">提交设备预约</h2>
-    <p class="dialog-intro">选择设备与日期并填写时段和用途。预约时间冲突和设备维护由云端数据库校验。</p>
+    <p class="dialog-intro">选择设备与使用日期。系统将通过课程模拟服务端登记，并检查日期冲突。</p>
     <form id="bookingForm">
       <label class="field-label" for="bookingDevice">预约设备</label><select id="bookingDevice" required></select>
       <label class="field-label" for="bookingDatePicker">预约日期 <span>最多 5 天</span></label>
       <div class="date-picker-row"><input id="bookingDatePicker" type="date" /><button class="secondary-button" type="button" id="addBookingDate">添加日期</button></div>
       <div class="selected-dates" id="selectedDates"></div>
-      <div class="booking-slot-grid"><div><label class="field-label" for="bookingStartTime">开始时间</label><input id="bookingStartTime" type="time" value="09:00" required></div><div><label class="field-label" for="bookingEndTime">结束时间</label><input id="bookingEndTime" type="time" value="11:00" required></div></div>
-      <label class="field-label" for="bookingPurpose">使用用途</label><input id="bookingPurpose" maxlength="100" placeholder="简要说明用途，便于管理员了解需求" required>
-      <label class="coordination-optin"><input id="bookingCoordination" type="checkbox"><span>允许其他已注册用户联系我协商预约</span></label>
+      <div class="course-api-notice"><strong>按日期登记</strong><span>课程模拟服务端 v0.1 仅支持设备与使用日期登记，不提供小时级时段、用途或预约者身份字段。提交结果以服务端返回为准。</span></div>
       <div id="slotSuggestions" class="slot-suggestions" aria-live="polite"></div>
       <p class="form-message" id="bookingMessage" role="status"></p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelBooking">取消</button><button type="submit" class="primary-button" id="submitBooking">提交预约</button></div>
