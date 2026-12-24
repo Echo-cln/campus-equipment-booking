@@ -87,6 +87,7 @@
     }
   }
   const api = {
+    get stale() { return staleMode; },
     request, parseDotNetDate, dateKey,
     async getDevices() { const rows=await allDevices(); return {data:{items:rows.map(d=>({...d,category:"共享设备",available:true,status:"available",condition:"登记状态由课程服务端校验"})),total:rows.length},stale:staleMode}; },
     async getDeviceNos() { return {data:await request("getDeviceNo"),stale:false}; },
