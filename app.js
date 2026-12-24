@@ -47,12 +47,16 @@
   const num = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
   function deviceCondition(device) {
     const raw = field(device, ["condition", "Condition", "health", "Health", "deviceStatus", "DeviceStatus", "maintenanceStatus", "MaintenanceStatus", "repairStatus", "RepairStatus", "statusNote", "status_note"], "");
+    const status = String(field(device, ["status", "Status"], "")).toLowerCase();
     const available = field(device, ["available", "isAvailable", "is_available"], null);
     const text = String(raw || "").trim();
     const faultFlag = ["isBroken", "IsBroken", "underMaintenance", "UnderMaintenance", "isDisabled", "IsDisabled"].some((key) => device && (device[key] === true || device[key] === 1));
-    if (faultFlag || available === false || available === 0 || /故障|维修|检修|停用|损坏|不可用|报废/.test(text)) return { label: text || "暂停预约", unavailable: true };
-    if (available === true || available === 1) return { label: text || "开放预约", unavailable: false };
-    return { label: text, unavailable: /故障|维修|检修|停用|损坏|不可用|报废/.test(text) };
+    if (faultFlag || ["maintenance", "disabled", "fault", "broken"].includes(status) || available === false || available === 0 || /故障|维修|检修|停用|损坏|不可用|报废/.test(text)) {
+      const label = text || (status === "maintenance" ? "维护中" : status === "fault" || status === "broken" ? "故障停用" : "暂停预约");
+      return { label, unavailable: true };
+    }
+    if (status === "available" || available === true || available === 1) return { label: text || "开放预约", unavailable: false };
+    return { label: text || "开放状态待确认", unavailable: false };
   }
   function displayField(value, fallback = "—") {
     return value === undefined || value === null || String(value).trim() === "" ? fallback : String(value);

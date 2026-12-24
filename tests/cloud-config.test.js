@@ -32,3 +32,7 @@ assert(!api.includes('available:true,status:"available"'), "course API does not 
 assert(!app.includes('$("#bookingStartTime")') && !app.includes('$("#bookingEndTime")'), "date-only booking has no dead time-slot handlers");
 assert(app.includes("state.currentYear < calendarMinYear") && app.includes("state.currentYear > calendarMaxYear"), "calendar navigation respects configured year bounds");
 console.log("Service-state and date-only workflow regression checks passed.");
+
+assert(app.includes('["status", "Status"]'), "admin equipment status is interpreted by booking guards");
+assert(app.includes('"maintenance", "disabled", "fault", "broken"'), "maintenance and fault states block booking");
+console.log("Equipment availability regression checks passed.");
