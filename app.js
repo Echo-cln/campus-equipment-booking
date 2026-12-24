@@ -977,8 +977,26 @@
       notify(window.Service.online ? "当前已连接预约云端" : "云端暂时无法连接，请检查网络或登录状态");
     });
   }
+  async function enterCourseGuest() {
+    state.role = "user";
+    state.account = "课程访客";
+    state.identity = {role:"user",email:"课程访客",displayName:"课程访客",id:null};
+    state.adminView = false;
+    window.Service = window.CloudService;
+    clearLoadedServiceData();
+    document.body.classList.add("is-authenticated");
+    $("#loginScreen").hidden = true;
+    $("#identityChip").textContent = "课程访客 · 普通用户";
+    setStatus("课程服务端连接中", "online", "设备和日期登记由老师提供的模拟服务端处理");
+    setRoleView();
+    await loadDevices();
+  }
   async function start() {
     bindEvents();
+    $("#guestEntry")?.addEventListener("click", () => enterCourseGuest().catch(error => {
+      $("#loginError").textContent = error.message;
+      showLogin();
+    }));
     initCalendarPicker();
     state.selectedDate = dateKey(today);
     state.currentView = "month";
