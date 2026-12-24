@@ -8,6 +8,7 @@ const app = read("app.js");
 const api = read("course-api.js");
 const cloud = read("cloud-service.js");
 const config = read("config.js");
+const css = read("styles.css");
 
 for (const endpoint of ["getDevices", "getRecordByNo", "getRecordByDate", "getDeviceNo", "regDevice"]) {
   assert(api.includes('"' + endpoint + '"'), "course API adapter includes " + endpoint);
