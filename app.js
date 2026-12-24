@@ -110,7 +110,7 @@
     setRoleView();
     window.CloudWorkflow?.setContext(identity);
     await loadDevices();
-    window.CloudWorkflow?.refresh();
+    if (state.identity?.id) window.CloudWorkflow?.refresh();
   }
   async function logoutDemo() {
     await window.AuthService?.signOut();
@@ -133,10 +133,10 @@
     node.className = "server-status " + (kind || "");
     $(".status-label", node).textContent = label;
     node.title = detail || label;
-    $("#offlineNote").textContent = kind === "offline" ? "云端连接中断；需要重新连接后才能提交写入" : "账号、预约与消息保存在校园预约云端";
+    $("#offlineNote").textContent = kind === "offline" ? "课程服务端连接中断；重新连接后才能提交登记" : "设备与日期登记由老师提供的课程模拟服务端处理";
   }
   function showError(message) {
-    setStatus("连接异常", "offline", message);
+    setStatus("课程服务端异常", "offline", message);
   }
   function updateConnection(result) {
     if (result && result.stale) {
@@ -144,7 +144,7 @@
       setStatus("离线 · 只读", "offline", "当前显示的是上次读取的缓存数据");
     } else if (window.Service.online) {
       state.stale = false;
-      setStatus("云端已连接", "online", "已连接校园预约云端服务");
+      setStatus("课程服务端已连接", "online", "已连接老师提供的本地模拟服务端");
     }
     $("#reserveButton").disabled = state.stale || !window.Service.online || !state.selectedDeviceId || !state.selectedDate;
     $("#bookingHint").textContent = state.stale
@@ -399,7 +399,7 @@
     $("#usageTitle").textContent = mode === "history" ? "设备登记历史" : "当日使用登记";
     $("#usageDataNote").textContent = mode === "idle"
       ? "没有预约记录不代表设备已完成故障检查；使用前仍请确认设备状态。"
-      : "登记时段、预计时长和状态按云端预约记录显示。";
+      : "记录来自课程模拟服务端，按自然日登记；接口不提供小时级时段和使用者身份。";
     state.usageTotal = Number.isFinite(Number(total)) ? Number(total) : records.length;
     const maxPages = Math.max(1, Math.ceil(state.usageTotal / pageSize));
     $("#usagePageLabel").textContent = "第 " + state.usagePage + " / " + maxPages + " 页";
@@ -537,10 +537,6 @@
     populateBookingDevices();
     renderBookingDates();
     $("#bookingDatePicker").value = state.selectedDate;
-    $("#bookingStartTime").value = "09:00";
-    $("#bookingEndTime").value = "11:00";
-    $("#bookingPurpose").value = "";
-    $("#bookingCoordination").checked = false;
     $("#slotSuggestions").innerHTML = "";
     $("#bookingMessage").textContent = "可继续在日历中选择日期，最多五天。";
     $("#bookingMessage").className = "form-message";
@@ -572,17 +568,6 @@
       return;
     }
 
-    const startTime = $("#bookingStartTime").value;
-    const endTime = $("#bookingEndTime").value;
-    if (!startTime || !endTime || startTime >= endTime) {
-      $("#bookingMessage").textContent = "结束时间必须晚于开始时间。";
-      return;
-    }
-    const purpose = $("#bookingPurpose").value.trim();
-    if (!purpose) {
-      $("#bookingMessage").textContent = "请填写使用用途，便于后续确认。";
-      return;
-    }
     $("#slotSuggestions").innerHTML = "";
     const button = $("#submitBooking");
     button.disabled = true;
@@ -591,10 +576,6 @@
       const result = await window.Service.createReservation({
         deviceId: requestedDeviceId,
         dates: requestedDates,
-        startTime,
-        endTime,
-        purpose,
-        allowCoordination: $("#bookingCoordination").checked
       });
       const payload = unwrap(result.data);
       const message = field(payload, ["message", "msg"], "预约已写入云端。");
@@ -606,7 +587,7 @@
       
       $("#selectedDeviceLabel").textContent = (requestedDevice ? deviceName(requestedDevice) : requestedDeviceId) + " · " + requestedDeviceId;
       $("#usageDate").textContent = prettyDate(state.selectedDate);
-      notify("预约已提交，结果记录在使用区下方");
+      notify("登记请求已提交，结果记录在使用区下方");
       state.bookingMode = false;
       $("#bookingDialog").close();
       renderDevices();
@@ -616,7 +597,7 @@
       const errorMessage = error.payload && (error.payload.message || error.payload.error)
         ? error.payload.message || error.payload.error
         : error.message;
-      renderBookingAlternatives(requestedDeviceId, requestedDates, startTime, endTime, errorMessage + " 请调整日期或时段后重试。");
+      renderBookingAlternatives(requestedDeviceId, requestedDates, "", "", errorMessage + " 请调整日期后重试。");
       $("#bookingMessage").classList.remove("success");
       updateConnection(null);
     } finally {
@@ -993,11 +974,29 @@
     });
 
     $("#serverStatus").addEventListener("click", () => {
-      notify(window.Service.online ? "当前已连接预约云端" : "云端暂时无法连接，请检查网络或登录状态");
+      notify(window.Service.online ? "设备登记使用课程模拟服务端" : "课程模拟服务端暂时无法连接");
     });
+  }
+  async function enterCourseGuest() {
+    state.role = "user";
+    state.account = "课程访客";
+    state.identity = {role:"user",email:"课程访客",displayName:"课程访客",id:null};
+    state.adminView = false;
+    window.Service = window.CloudService;
+    clearLoadedServiceData();
+    document.body.classList.add("is-authenticated");
+    $("#loginScreen").hidden = true;
+    $("#identityChip").textContent = "课程访客 · 普通用户";
+    setStatus("课程服务端连接中", "online", "设备和日期登记由老师提供的模拟服务端处理");
+    setRoleView();
+    await loadDevices();
   }
   async function start() {
     bindEvents();
+    $("#guestEntry")?.addEventListener("click", () => enterCourseGuest().catch(error => {
+      $("#loginError").textContent = error.message;
+      showLogin();
+    }));
     initCalendarPicker();
     state.selectedDate = dateKey(today);
     state.currentView = "month";
