@@ -33,7 +33,8 @@
 - index.html：页面结构、设备目录、日历、登记弹窗。
 - styles.css：响应式布局、纸感配色、组件样式。
 - app.js：页面状态、渲染、交互与登记流程。
-- course-api.js：老师 v0.1 WCF 服务适配器、XML/.NET 日期解析、请求超时和分页。
+- course-api.js：老师 v0.1 WCF 服务适配器、XML/.NET 日期解析、请求超时、分页与离线只读缓存。
+- dev-server.py：本地静态文件服务器和仅转发五个课程接口的同源代理，不实现业务逻辑。
 - cloud-service.js：统一业务接口；核心设备数据转发至课程服务端。
 - auth-service.js、cloud-workflow.js：可选 Supabase 账号与扩展工作流。
 - config.js：课程服务端地址、Supabase 项目公开 URL/key。
@@ -76,7 +77,7 @@ py -m http.server 5500
 默认配置位于 config.js：
 
 ~~~js
-courseApiBaseUrl: "http://127.0.0.1:12345",
+courseApiBaseUrl: "http://127.0.0.1:5500/course-api",
 courseApiTimeoutMs: 8000
 ~~~
 
@@ -127,5 +128,5 @@ node tests/cloud-config.test.js
 - 老师 v0.1 接口是按日期登记，不支持小时级预约、用途、用户身份、取消登记、服务端统计总页数。
 - 当前页面对使用记录按日期展示，不应把它解释为小时级预约系统。
 - 离线只读快照保存在当前浏览器本地存储中，仅用于显示最近一次成功读取的数据；不会在离线时伪造或排队提交登记。成功登记后会清除旧快照，重新向服务端读取。
-- 本地服务端的跨域能力由老师提供的 WCF 服务决定。若浏览器报 CORS，需要在服务端增加允许前端来源的响应头；不能用前端代码绕过浏览器同源安全策略。
+- 本地代理只允许转发文档规定的五个 GET 接口；不提供任意 URL 转发，不修改响应数据，也不保存业务记录。
 - Supabase 账号和沟通属于扩展模块，不是老师 v0.1 接口提供的能力。
