@@ -7,6 +7,15 @@
   const base = String(config.courseApiBaseUrl || "http://127.0.0.1:12345").replace(/\/+$/, "");
   const timeout = Number(config.courseApiTimeoutMs) || 8000;
   const cache = new Map();
+  let staleMode = false;
+  const storagePrefix = "wu-jin-qi-yong:course-cache:v1:";
+  function readStored(key) {
+    try { const raw=localStorage.getItem(storagePrefix+key); return raw?JSON.parse(raw):null; } catch { return null; }
+  }
+  function writeStored(key,value) {
+    try { localStorage.setItem(storagePrefix+key,JSON.stringify({savedAt:Date.now(),value})); } catch { /* optional cache */ }
+  }
+  function getStored(key) { const item=readStored(key); return item&&item.value!==undefined?item.value:null; }
   function parseDotNetDate(value) {
     if (value instanceof Date) return value;
     if (typeof value === "number") return new Date(value);
@@ -53,39 +62,60 @@
   }
   async function allDevices() {
     if (cache.has("devices")) return cache.get("devices");
-    const rows = [];
-    for (let page=1; page<=50; page++) {
-      const part = await request("getDevices", {page,pageSize:1000});
-      if (!Array.isArray(part)) throw new Error("getDevices 未返回设备数组，请检查课程服务端版本。");
-      rows.push(...part);
-      if (part.length < 1000) break;
+    try {
+      const rows = [];
+      for (let page=1; page<=50; page++) {
+        const part = await request("getDevices", {page,pageSize:1000});
+        if (!Array.isArray(part)) throw new Error("getDevices 未返回设备数组，请检查课程服务端版本。");
+        rows.push(...part);
+        if (part.length < 1000) break;
+      }
+      cache.set("devices", rows); writeStored("devices",rows); staleMode=false;
+      return rows;
+    } catch(error) {
+      const saved=getStored("devices");
+      if(Array.isArray(saved)) { cache.set("devices",saved); staleMode=true; return saved; }
+      throw error;
     }
-    cache.set("devices", rows);
-    return rows;
   }
   const api = {
     request, parseDotNetDate, dateKey,
-    async getDevices() { const rows=await allDevices(); return {data:{items:rows.map(d=>({...d,category:"共享设备",available:true,status:"available",condition:"预约状态以课程服务端为准"})),total:rows.length},stale:false}; },
+    async getDevices() { const rows=await allDevices(); return {data:{items:rows.map(d=>({...d,category:"共享设备",available:true,status:"available",condition:"登记状态由课程服务端校验"})),total:rows.length},stale:staleMode}; },
     async getDeviceNos() { return {data:await request("getDeviceNo"),stale:false}; },
     async getRecordsByNo(no,start,end) {
-      const rows=await request("getRecordByNo",{no,start,end});
-      if (!Array.isArray(rows)) throw new Error("getRecordByNo 未返回登记记录数组。");
-      return rows;
+      const key="records:"+no+":"+start+":"+end;
+      try {
+        const rows=await request("getRecordByNo",{no,start,end});
+        if (!Array.isArray(rows)) throw new Error("getRecordByNo 未返回登记记录数组。");
+        writeStored(key,rows); staleMode=false; return rows;
+      } catch(error) {
+        const saved=getStored(key);
+        if(Array.isArray(saved)) { staleMode=true; return saved; }
+        throw error;
+      }
     },
     async getCalendar({year,month,deviceId}) {
       const start=year+"-"+String(month).padStart(2,"0")+"-01";
       const last=new Date(Number(year),Number(month),0);
       const end=year+"-"+String(month).padStart(2,"0")+"-"+String(last.getDate()).padStart(2,"0");
       const rows=await this.getRecordsByNo(deviceId,start,end);
-      return {data:rows.map(r=>({ ...r, date:dateKey(r.UseDate), booked:true, mine:false })),stale:false};
+      return {data:rows.map(r=>({ ...r, date:dateKey(r.UseDate), booked:true, mine:false })),stale:staleMode};
     },
     async getDailyUsage({date,status,page=1,pageSize=5}) {
       const records=[];
-      for(let p=1;p<=100;p++) {
-        const batch=await request("getRecordByDate",{date,page:p,pageSize:1000});
-        if(!Array.isArray(batch)) throw new Error("getRecordByDate 未返回登记记录数组。");
-        records.push(...batch);
-        if(batch.length<1000) break;
+      const dailyKey="daily:"+date;
+      try {
+        for(let p=1;p<=100;p++) {
+          const batch=await request("getRecordByDate",{date,page:p,pageSize:1000});
+          if(!Array.isArray(batch)) throw new Error("getRecordByDate 未返回登记记录数组。");
+          records.push(...batch);
+          if(batch.length<1000) break;
+        }
+        writeStored(dailyKey,records); staleMode=false;
+      } catch(error) {
+        const saved=getStored(dailyKey);
+        if(!Array.isArray(saved)) throw error;
+        records.push(...saved); staleMode=true;
       }
       const devices=await allDevices();
       const byNo=new Map(devices.map(d=>[String(d.No),d]));
@@ -94,14 +124,14 @@
         ? devices.filter(d=>!booked.has(String(d.No))).map(d=>({...d,UseDate:date,isNoRegistration:true,statusText:"暂无登记"}))
         : records.map(r=>({...r,...(byNo.get(String(r.No))||{}),UseDate:dateKey(r.UseDate)||date,RegTime:r.RegTime,registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",registrationTime:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"全天",purpose:"—",statusText:"已登记",reservationStatus:"confirmed",startTime:"全天",endTime:"全天",duration:"按日期登记",userName:"课程服务端记录"}));
       const offset=(Math.max(1,Number(page)||1)-1)*Number(pageSize||5);
-      return {data:{items:items.slice(offset,offset+pageSize),total:items.length},stale:false};
+      return {data:{items:items.slice(offset,offset+pageSize),total:items.length},stale:staleMode};
     },
     async getDeviceHistory(id,{page=1,pageSize=5}={}) {
       const rows=await this.getRecordsByNo(id,"2000-01-01","2100-12-31");
       const devices=await allDevices(); const device=devices.find(d=>String(d.No)===String(id))||{};
       const mapped=rows.map(r=>({...r,...device,UseDate:dateKey(r.UseDate),registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"全天",purpose:"—",startTime:"全天",endTime:"全天",duration:"按日期登记",statusText:"已登记",userName:"课程服务端记录"})).sort((a,b)=>String(b.UseDate).localeCompare(String(a.UseDate)));
       const offset=(page-1)*pageSize;
-      return {data:{items:mapped.slice(offset,offset+pageSize),total:mapped.length},stale:false};
+      return {data:{items:mapped.slice(offset,offset+pageSize),total:mapped.length},stale:staleMode};
     },
     async registerDevice({deviceId,dates}) {
       const ordered=[...new Set(dates)].sort();
