@@ -26,12 +26,18 @@ class AppHandler(SimpleHTTPRequestHandler):
         parsed = urlsplit(self.path)
         if parsed.path.startswith("/course-api/"):
             endpoint = parsed.path.removeprefix("/course-api/").strip("/")
+            # A bare /course-api/ is a read-only health check.
+            if not endpoint:
+                endpoint = "getDevices"
+                parsed_query = "page=1&pageSize=1"
+            else:
+                parsed_query = parsed.query
             if endpoint not in ALLOWED_ENDPOINTS:
                 self.send_error(404, "Unsupported course API endpoint")
                 return
             target = f"{COURSE_SERVICE}/{endpoint}"
-            if parsed.query:
-                target += "?" + parsed.query
+            if parsed_query:
+                target += "?" + parsed_query
             request = Request(
                 target,
                 headers={"Accept": self.headers.get("Accept", "application/json, application/xml, */*")},
@@ -69,5 +75,6 @@ class AppHandler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"Frontend: http://{HOST}:{PORT}")
     print(f"Course service proxy: http://{HOST}:{PORT}/course-api/")
-    print("Start the instructor's simulation server on 127.0.0.1:12345 first.")
+    print("Proxy ready. Health check: http://127.0.0.1:5500/course-api/")
+    print("Instructor service target: http://127.0.0.1:12345/getDevices?page=1&pageSize=1")
     ThreadingHTTPServer((HOST, PORT), AppHandler).serve_forever()
