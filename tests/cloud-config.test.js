@@ -20,6 +20,8 @@ assert(!html.includes('id="bookingPurpose"'), "unsupported purpose field is not 
 assert(app.includes("enterCourseGuest"), "course guest mode can enter without optional auth");
 assert(cloud.includes("CourseApi.getDevices") && cloud.includes("CourseApi.registerDevice"), "core data and writes route to teacher service");
 assert(api.includes("UseDates") && api.includes("getRecordByDate"), "registration and date query parameters are mapped");
+assert(api.includes("localStorage") && api.includes("staleMode"), "read-only offline snapshots are supported");
+assert(cloud.includes("stale:result.stale") && cloud.includes("CourseApi.stale"), "offline state is propagated to UI");
 assert(config.includes("http://127.0.0.1:12345"), "default local course service endpoint is configured");
 assert(!/service[_-]?role\s*[:=]/i.test(config), "browser config contains no privileged Supabase key");
 console.log("Course API contract checks passed: endpoints, guest entry, date-only booking, data source and public-key hygiene.");
