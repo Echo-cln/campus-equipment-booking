@@ -6,7 +6,7 @@
   const deviceMap = row => ({
     ...row, No:String(row.No), Name:String(row.Name), UseCount:Number(row.UseCount)||0,
     category:row.category||"共享设备",
-    available:row.available===true?true:row.available===false?false:null,
+    available:row.available===true?true:row.available===false?false:(row.status==="available"?true:["maintenance","disabled","fault","broken"].includes(row.status)?false:null),
     status:row.status||"unknown", condition:row.condition||""
   });
   async function enrichWithCloudMetadata(rows) {
