@@ -8,7 +8,7 @@
     condition:"登记状态由课程模拟服务端实时校验"
   });
   const service = {
-    get online() { return window.AuthService?.configured === true; },
+    get online() { return Boolean(window.CourseApi); },
     get lastError() { return ""; },
     cloud:false,
     routes:{},
