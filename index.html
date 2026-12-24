@@ -8,7 +8,8 @@
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="config.js"></script>\n  <script src="course-api.js" defer></script>
+  <script src="config.js"></script>
+  <script src="course-api.js" defer></script>
   <script src="auth-service.js" defer></script>
   <script src="cloud-service.js" defer></script>
   <script src="cloud-workflow.js" defer></script>
@@ -38,6 +39,8 @@
             <button type="button" data-auth-action="signup">注册账号</button>
             <button type="button" data-auth-action="forgot">忘记密码？</button><button type="button" data-auth-action="resend">重发验证邮件</button>
           </div>
+          <button type="button" class="guest-entry-button" id="guestEntry">直接进入设备登记（课程服务端） →</button>
+          <p class="guest-entry-note">无需账号；设备、日期与登记结果直接使用老师提供的模拟服务端。管理员扩展功能需另行配置账号服务。</p>
           <div class="auth-links auth-secondary-links" id="authSecondaryLinks" hidden>
             <button type="button" data-auth-action="resend">重新发送验证邮件</button>
             <button type="button" data-auth-action="login">返回登录</button>
