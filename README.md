@@ -65,12 +65,12 @@ http://127.0.0.1:12345/getDeviceNo
 在项目根目录运行：
 
 ~~~powershell
-py -m http.server 5500
+py dev-server.py
 ~~~
 
-打开 http://localhost:5500
+打开 http://127.0.0.1:5500
 
-不要直接双击 index.html。建议前端和模拟服务端都在本机运行。课程服务端是 localhost 服务，部署到公网后，访问者浏览器中的 127.0.0.1 指向访问者自己的电脑，并不是你的电脑。
+不要直接双击 index.html。dev-server.py 仅提供静态文件并把 /course-api/ 下的五个白名单请求转发给老师的 127.0.0.1:12345 服务，避免浏览器跨域限制；设备数据和登记逻辑仍完全由老师的模拟服务端处理。公网部署不能直接访问你电脑上的 localhost 服务，课程演示请在本机运行。
 
 ### 3. 配置接口地址
 
@@ -81,7 +81,7 @@ courseApiBaseUrl: "http://127.0.0.1:5500/course-api",
 courseApiTimeoutMs: 8000
 ~~~
 
-若前端部署在 HTTPS 网站，浏览器可能因混合内容策略阻止 HTTPS 页面请求本地 HTTP 服务；同时 WCF 服务必须允许浏览器跨域访问（CORS）。课程演示推荐使用本机 HTTP 静态服务器与本机模拟服务端。
+课程演示使用本机同源代理，因此不要求老师的 WCF 服务额外配置 CORS。
 
 ### 4. 可选：启用 Supabase 扩展
 
@@ -115,6 +115,7 @@ Supabase 扩展需要完成邮箱验证/SMTP、管理员账号配置和相应数
 ## 本地静态检查
 
 ~~~powershell
+py -m py_compile dev-server.py
 node --check app.js
 node --check course-api.js
 node --check cloud-service.js
