@@ -16,6 +16,14 @@
     try { localStorage.setItem(storagePrefix+key,JSON.stringify({savedAt:Date.now(),value})); } catch { /* optional cache */ }
   }
   function getStored(key) { const item=readStored(key); return item&&item.value!==undefined?item.value:null; }
+  function clearStored() {
+    try {
+      for(let i=localStorage.length-1;i>=0;i--) {
+        const key=localStorage.key(i);
+        if(key&&key.startsWith(storagePrefix)) localStorage.removeItem(key);
+      }
+    } catch { /* optional cache */ }
+  }
   function parseDotNetDate(value) {
     if (value instanceof Date) return value;
     if (typeof value === "number") return new Date(value);
@@ -142,7 +150,7 @@
         const conflicts=result.map(dateKey).filter(Boolean);
         if(conflicts.length) throw new Error("以下日期已被占用："+conflicts.join("、")+"。请移除冲突日期后重新提交。");
       }
-      cache.delete("devices");
+      cache.clear(); clearStored(); staleMode=false;
       return {data:{items:[],message:"课程模拟服务端已处理登记请求。"},stale:false};
     },
     clearCache(){cache.clear();}
