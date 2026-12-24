@@ -2,7 +2,7 @@
    browser use; RLS is the security boundary. Never put a service_role key here. */
 window.SITE_CONFIG = Object.freeze({
   supabaseUrl: "https://tintwvmqaqwcvrmtywln.supabase.co",
-  courseApiBaseUrl: "http://127.0.0.1:12345",
+  courseApiBaseUrl: "http://127.0.0.1:5500/course-api",
   courseApiTimeoutMs: 8000,
   supabaseAnonKey: "sb_publishable_v_6WkrShLaOQst-VwZrA2w_ub6LM6Od",
   requestTimeoutMs: 8000,
