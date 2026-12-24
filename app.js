@@ -133,10 +133,10 @@
     node.className = "server-status " + (kind || "");
     $(".status-label", node).textContent = label;
     node.title = detail || label;
-    $("#offlineNote").textContent = kind === "offline" ? "云端连接中断；需要重新连接后才能提交写入" : "账号、预约与消息保存在校园预约云端";
+    $("#offlineNote").textContent = kind === "offline" ? "课程服务端连接中断；重新连接后才能提交登记" : "设备与日期登记由老师提供的课程模拟服务端处理";
   }
   function showError(message) {
-    setStatus("连接异常", "offline", message);
+    setStatus("课程服务端异常", "offline", message);
   }
   function updateConnection(result) {
     if (result && result.stale) {
@@ -144,7 +144,7 @@
       setStatus("离线 · 只读", "offline", "当前显示的是上次读取的缓存数据");
     } else if (window.Service.online) {
       state.stale = false;
-      setStatus("云端已连接", "online", "已连接校园预约云端服务");
+      setStatus("课程服务端已连接", "online", "已连接老师提供的本地模拟服务端");
     }
     $("#reserveButton").disabled = state.stale || !window.Service.online || !state.selectedDeviceId || !state.selectedDate;
     $("#bookingHint").textContent = state.stale
@@ -974,7 +974,7 @@
     });
 
     $("#serverStatus").addEventListener("click", () => {
-      notify(window.Service.online ? "当前已连接预约云端" : "云端暂时无法连接，请检查网络或登录状态");
+      notify(window.Service.online ? "设备登记使用课程模拟服务端" : "课程模拟服务端暂时无法连接");
     });
   }
   async function enterCourseGuest() {
