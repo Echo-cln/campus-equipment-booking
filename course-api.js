@@ -16,9 +16,17 @@
     return Number.isNaN(date.getTime()) ? null : date;
   }
   function dateKey(value) {
-    const date = parseDotNetDate(value);
-    if (!date) return "";
-    return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+    const raw=String(value||"");
+    const dotnet=raw.match(/\\/Date\\((-?\\d+)([+-]\\d{4})?\\)\\//);
+    let date;
+    if(dotnet) {
+      const offset=dotnet[2] ? (Number(dotnet[2].slice(1,3))*60+Number(dotnet[2].slice(3,5)))*(dotnet[2][0]==="-"?-1:1) : 480;
+      date=new Date(Number(dotnet[1])+offset*60000);
+      return [date.getUTCFullYear(),String(date.getUTCMonth()+1).padStart(2,"0"),String(date.getUTCDate()).padStart(2,"0")].join("-");
+    }
+    date=parseDotNetDate(value);
+    if(!date) return "";
+    return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
   }
   async function request(path, params = {}) {
     const url = new URL(base + "/" + path);
@@ -72,16 +80,21 @@
       return {data:rows.map(r=>({ ...r, date:dateKey(r.UseDate), booked:true, mine:false })),stale:false};
     },
     async getDailyUsage({date,status,page=1,pageSize=5}) {
-      const rows=await request("getRecordByDate",{date,page,pageSize});
-      if (!Array.isArray(rows)) throw new Error("getRecordByDate 未返回登记记录数组。");
+      const records=[];
+      for(let p=1;p<=100;p++) {
+        const batch=await request("getRecordByDate",{date,page:p,pageSize:1000});
+        if(!Array.isArray(batch)) throw new Error("getRecordByDate 未返回登记记录数组。");
+        records.push(...batch);
+        if(batch.length<1000) break;
+      }
       const devices=await allDevices();
       const byNo=new Map(devices.map(d=>[String(d.No),d]));
-      let items=rows.map(r=>({...r,...(byNo.get(String(r.No))||{}),UseDate:dateKey(r.UseDate)||date,RegTime:r.RegTime,registrationTime:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",statusText:"已登记",reservationStatus:"confirmed",startTime:"全天",endTime:"全天",duration:"按日期登记",userName:"课程服务端记录"}));
-      if(status==="idle") {
-        const booked=new Set(items.map(r=>String(r.No)));
-        items=devices.filter(d=>!booked.has(String(d.No))).map(d=>({...d,UseDate:date,isNoRegistration:true,statusText:"暂无登记"}));
-      }
-      return {data:{items,total:rows.length===pageSize?page*pageSize+1:(page-1)*pageSize+rows.length},stale:false};
+      const booked=new Set(records.map(r=>String(r.No)));
+      let items=status==="idle"
+        ? devices.filter(d=>!booked.has(String(d.No))).map(d=>({...d,UseDate:date,isNoRegistration:true,statusText:"暂无登记"}))
+        : records.map(r=>({...r,...(byNo.get(String(r.No))||{}),UseDate:dateKey(r.UseDate)||date,RegTime:r.RegTime,registrationTime:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",statusText:"已登记",reservationStatus:"confirmed",startTime:"全天",endTime:"全天",duration:"按日期登记",userName:"课程服务端记录"}));
+      const offset=(Math.max(1,Number(page)||1)-1)*Number(pageSize||5);
+      return {data:{items:items.slice(offset,offset+pageSize),total:items.length},stale:false};
     },
     async getDeviceHistory(id,{page=1,pageSize=5}={}) {
       const rows=await this.getRecordsByNo(id,"2000-01-01","2100-12-31");
@@ -94,6 +107,7 @@
       const ordered=[...new Set(dates)].sort();
       if (!ordered.length) throw new Error("请至少选择一个使用日期。");
       const result=await request("regDevice",{No:deviceId,UseDates:ordered.join(",")});
+      if (result === false || result === "false") throw new Error("课程模拟服务端未能完成登记，请检查设备编号和日期。");
       if (Array.isArray(result)&&result.length) {
         const conflicts=result.map(dateKey).filter(Boolean);
         if(conflicts.length) throw new Error("以下日期已被占用："+conflicts.join("、")+"。请移除冲突日期后重新提交。");
