@@ -110,7 +110,7 @@
     setRoleView();
     window.CloudWorkflow?.setContext(identity);
     await loadDevices();
-    window.CloudWorkflow?.refresh();
+    if (state.identity?.id) window.CloudWorkflow?.refresh();
   }
   async function logoutDemo() {
     await window.AuthService?.signOut();
@@ -399,7 +399,7 @@
     $("#usageTitle").textContent = mode === "history" ? "设备登记历史" : "当日使用登记";
     $("#usageDataNote").textContent = mode === "idle"
       ? "没有预约记录不代表设备已完成故障检查；使用前仍请确认设备状态。"
-      : "登记时段、预计时长和状态按云端预约记录显示。";
+      : "记录来自课程模拟服务端，按自然日登记；接口不提供小时级时段和使用者身份。";
     state.usageTotal = Number.isFinite(Number(total)) ? Number(total) : records.length;
     const maxPages = Math.max(1, Math.ceil(state.usageTotal / pageSize));
     $("#usagePageLabel").textContent = "第 " + state.usagePage + " / " + maxPages + " 页";
@@ -587,7 +587,7 @@
       
       $("#selectedDeviceLabel").textContent = (requestedDevice ? deviceName(requestedDevice) : requestedDeviceId) + " · " + requestedDeviceId;
       $("#usageDate").textContent = prettyDate(state.selectedDate);
-      notify("预约已提交，结果记录在使用区下方");
+      notify("登记请求已提交，结果记录在使用区下方");
       state.bookingMode = false;
       $("#bookingDialog").close();
       renderDevices();
