@@ -27,7 +27,7 @@ assert(read("dev-server.py").includes("ALLOWED_ENDPOINTS"), "local proxy allow-l
 assert(!/service[_-]?role\s*[:=]/i.test(config), "browser config contains no privileged Supabase key");
 console.log("Course API contract checks passed: endpoints, guest entry, date-only booking, data source and public-key hygiene.");
 
-assert(cloud.includes("get online(){return reachable}") || cloud.includes("get online() { return reachable; }"), "service online state reflects successful requests");
+assert(cloud.includes("get online() { return reachable; }"), "service online state reflects successful requests");
 assert(!api.includes('available:true,status:"available"'), "course API does not invent an equipment availability state");
 assert(!app.includes('$("#bookingStartTime")') && !app.includes('$("#bookingEndTime")'), "date-only booking has no dead time-slot handlers");
 assert(app.includes("state.currentYear < calendarMinYear") && app.includes("state.currentYear > calendarMaxYear"), "calendar navigation respects configured year bounds");

@@ -1,50 +1,64 @@
-/* Core equipment workflows use the instructor's v0.1 WCF service.
-   Supabase remains an optional extension for accounts and workflow records. */
+/* Course service is authoritative for equipment and date registration.
+   Supabase contributes optional equipment metadata only for authenticated users. */
 (function () {
   "use strict";
+  let reachable = false;
   const deviceMap = row => ({
     ...row, No:String(row.No), Name:String(row.Name), UseCount:Number(row.UseCount)||0,
-    category:"共享设备", available:true, status:"available",
-    condition:"登记状态由课程模拟服务端实时校验"
+    category:row.category||"共享设备",
+    available:row.available===true?true:row.available===false?false:null,
+    status:row.status||"unknown", condition:row.condition||""
   });
-  const service = {
-    get online() { return Boolean(window.CourseApi); },
-    get lastError() { return ""; },
-    cloud:false,
-    routes:{},
-    async checkHealth() {
-      await window.CourseApi.getDevices();
-      return {data:true,stale:false};
+  async function enrichWithCloudMetadata(rows) {
+    if (!window.AuthService?.configured || !(await window.AuthService.getIdentity())) return rows;
+    try {
+      const metadata=await window.AuthService.rest("equipment",{query:{select:"device_no,category,location,model,open_hours,max_duration_minutes,status,status_note,description"}});
+      const byNo=new Map((metadata||[]).map(item=>[String(item.device_no),item]));
+      return rows.map(row=>{
+        const extra=byNo.get(String(row.No));
+        if(!extra)return row;
+        return deviceMap({...row,category:extra.category||row.category,location:extra.location||"",
+          model:extra.model||"",availableTime:extra.open_hours||"",maxDurationMinutes:extra.max_duration_minutes||"",
+          status:extra.status||"unknown",condition:extra.status_note||"",description:extra.description||""});
+      });
+    } catch(error) { console.warn("Optional equipment metadata unavailable:",error.message); return rows; }
+  }
+  const service={
+    get online() { return reachable; },
+    get lastError() { return reachable?"":"课程模拟服务端尚未完成连接检查"; },
+    cloud:false,routes:{},
+    async checkHealth(){
+      try{await window.CourseApi.getDevices();reachable=true;return{data:true,stale:false};}
+      catch(error){reachable=false;throw error;}
     },
-    async getDevices() {
-      const result=await window.CourseApi.getDevices();
-      return {data:{items:result.data.items.map(deviceMap),total:result.data.total},stale:result.stale};
+    async getDevices(){
+      try{
+        const result=await window.CourseApi.getDevices();
+        const rows=await enrichWithCloudMetadata(result.data.items);
+        reachable=!result.stale;
+        return{data:{items:rows.map(deviceMap),total:result.data.total},stale:result.stale};
+      }catch(error){reachable=false;throw error;}
     },
-    async getDeviceNos() { return window.CourseApi.getDeviceNos(); },
-    async getCalendar(args) { return window.CourseApi.getCalendar(args); },
-    async getDailyUsage(args) { return window.CourseApi.getDailyUsage(args); },
-    async getDeviceHistory(id,options) { return window.CourseApi.getDeviceHistory(id,options); },
-    async getStatistics({deviceIds}) {
-      const result=await window.CourseApi.getDevices(); const rows=result.data.items;
-      return {data:rows.filter(r=>deviceIds.includes(String(r.No))).map(r=>({No:r.No,Name:r.Name,UseCount:Number(r.UseCount)||0})),stale:result.stale};
+    async getDeviceNos(){return window.CourseApi.getDeviceNos();},
+    async getCalendar(args){const r=await window.CourseApi.getCalendar(args);reachable=!r.stale;return r;},
+    async getDailyUsage(args){const r=await window.CourseApi.getDailyUsage(args);reachable=!r.stale;return r;},
+    async getDeviceHistory(id,options){const r=await window.CourseApi.getDeviceHistory(id,options);reachable=!r.stale;return r;},
+    async getStatistics({deviceIds}){
+      const result=await window.CourseApi.getDevices();reachable=!result.stale;
+      return{data:result.data.items.filter(r=>deviceIds.includes(String(r.No))).map(r=>({No:r.No,Name:r.Name,UseCount:Number(r.UseCount)||0})),stale:result.stale};
     },
-    async getRangeStatistics({deviceIds,start,end}) {
-      if(!start||!end||start>end) throw new Error("请填写有效的统计日期范围。");
-      const rows=await Promise.all(deviceIds.map(async id=>{
-        const records=await window.CourseApi.getRecordsByNo(id,start,end);
-        return {No:id,UseCount:records.length};
-      }));
-      return {data:{items:rows},stale:window.CourseApi.stale};
+    async getRangeStatistics({deviceIds,start,end}){
+      if(!start||!end||start>end)throw new Error("请填写有效的统计日期范围。");
+      const rows=await Promise.all(deviceIds.map(async id=>({No:id,UseCount:(await window.CourseApi.getRecordsByNo(id,start,end)).length})));
+      reachable=!window.CourseApi.stale;
+      return{data:{items:rows},stale:window.CourseApi.stale};
     },
-    async createReservation({deviceId,dates}) {
-      return window.CourseApi.registerDevice({deviceId,dates});
+    async createReservation({deviceId,dates}){
+      const result=await window.CourseApi.registerDevice({deviceId,dates});reachable=true;return result;
     },
-    formatDate(value) { return String(value||"").slice(0,10); },
-    formatDateTime(value) {
-      const date=window.CourseApi.parseDotNetDate(value);
-      return date?date.toLocaleString("zh-CN",{hour12:false}):"—";
-    },
-    async importCourseDevices(devices) {
+    formatDate(value){return String(value||"").slice(0,10);},
+    formatDateTime(value){const date=window.CourseApi.parseDotNetDate(value);return date?date.toLocaleString("zh-CN",{hour12:false}):"—";},
+    async importCourseDevices(devices){
       const rows=devices.map(d=>({device_no:String(d.No),name:String(d.Name),use_count:Number(d.UseCount)||0}));
       return window.AuthService.rest("equipment",{method:"POST",query:{on_conflict:"device_no"},body:rows,prefer:"resolution=merge-duplicates,return=representation"});
     }
