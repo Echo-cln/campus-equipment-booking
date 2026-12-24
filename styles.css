@@ -2457,3 +2457,29 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:1050px){.page-shell{padding:0 24px}.main-nav{gap:14px}}
 @media(max-width:760px){.page-shell{padding:0 14px}.topbar{height:auto;min-height:70px;flex-wrap:wrap;padding:12px 0}.main-nav{order:3;width:100%;height:42px;overflow-x:auto;justify-content:flex-start;gap:20px}.top-actions{margin-left:auto}.hero{height:174px}.hero-art{width:58%;opacity:.28}.workspace{grid-template-columns:1fr}.device-panel{min-height:0}.device-list{min-height:0}.admin-dashboard{grid-template-columns:1fr}.admin-device-list{max-height:320px}.calendar-toolbar{align-items:flex-start}}
 @media(max-width:540px){.page-shell{padding:0 10px}.brand-subtitle,.brand-divider{display:none}.hero h1{font-size:34px}.hero-description{max-width:290px}.device-card{grid-template-columns:104px minmax(0,1fr)}.calendar-panel,.usage-panel,.admin-device-panel,.admin-analysis{padding:16px 13px}.calendar-title-row{flex-wrap:wrap;gap:8px}.calendar-actions{flex-wrap:wrap}.usage-filters{flex-wrap:wrap}.admin-analysis-heading{align-items:flex-start;flex-direction:column}.admin-actions{display:flex;flex-wrap:wrap}}
+
+
+/* Calendar layout guard: keep all seven weekdays inside the available panel width. */
+.workspace,.workspace>* ,.main-panel,.calendar-panel,.calendar-toolbar,.calendar-title-wrap,.calendar-grid,
+.calendar-weekdays,.calendar-days{min-width:0;max-width:100%;box-sizing:border-box}
+.calendar-panel{width:100%;overflow:hidden}
+.calendar-toolbar{flex-wrap:wrap}
+.calendar-title-wrap{flex:1 1 260px}
+.calendar-actions{flex:0 1 auto;flex-wrap:wrap}
+.calendar-grid{display:block;width:100%;overflow:hidden}
+.calendar-weekdays,.calendar-days{display:grid!important;width:100%;grid-template-columns:repeat(7,minmax(0,1fr))}
+.calendar-weekdays span{display:block;min-width:0;width:auto;overflow:hidden;text-overflow:clip;white-space:nowrap;box-sizing:border-box}
+.calendar-days .calendar-day{width:100%;min-width:0;box-sizing:border-box}
+.calendar-days .calendar-state-message{grid-column:1/-1;display:flex;min-height:180px;align-items:center;justify-content:center;gap:10px;padding:28px 16px;text-align:center;color:#817d72;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.calendar-days .calendar-state-message.is-error{color:#986b56;background:#faf5ed}
+.calendar-days .calendar-state-message .spinner{flex:none}
+@media(max-width:760px){
+  .calendar-title-row{flex-wrap:wrap}
+  .calendar-actions{width:100%;justify-content:space-between}
+  .calendar-weekdays span{font-size:11px;padding:9px 1px}
+  .calendar-day{min-height:42px}
+}
+@media(max-width:420px){
+  .calendar-weekdays span{font-size:10px;letter-spacing:-.04em}
+  .day-number{width:26px;height:26px;font-size:13px}
+}

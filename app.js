@@ -261,7 +261,13 @@
       state.devices = [];
       state.allDevices = [];
       state.totalDevices = 0;
+      state.selectedDeviceId = "";
+      state.calendarEvents = [];
+      state.calendarReady = false;
+      state.calendarDeviceId = "";
+      $("#selectedDeviceLabel").textContent = "设备目录暂时不可用";
       renderDevices();
+      renderCalendar(error.message || "设备目录加载失败，请检查课程服务端连接。");
       showError(error.message);
     }
   }
@@ -331,6 +337,13 @@
     $("#calendarYear").value = String(state.currentYear);
     $("#calendarMonth").value = String(state.currentMonth);
     const grid = $("#calendarDays");
+    if (!state.selectedDeviceId) {
+      grid.classList.remove("is-day-view");
+      grid.innerHTML = '<div class="empty-calendar calendar-state-message" role="status">' +
+        (error ? escapeHtml(error) : "请先从设备索引选择一件设备，再查看使用日期。") +
+        "</div>";
+      return;
+    }
     const first = new Date(state.currentYear, state.currentMonth - 1, 1);
     const firstOffset = (first.getDay() + 6) % 7;
     let start = new Date(state.currentYear, state.currentMonth - 1, 1 - firstOffset);
@@ -367,8 +380,8 @@
       shown.push('<button class="' + classes.join(" ") + '" data-date="' + key + '" ' + (disabled ? "disabled" : "") + ' aria-label="' + key + (event && event.mine ? "，我的预约" : event && event.booked ? "，已有预约" : "，暂无预约") + '">' +
         '<span class="day-number">' + date.getDate() + "</span></button>");
     }
-    if (error) grid.innerHTML = '<div class="empty-calendar" style="grid-column:1/-1;padding:36px 12px;text-align:center;color:#9b654e">' + escapeHtml(error) + "</div>";
-    else if (!state.calendarReady) grid.innerHTML = '<div class="empty-calendar" style="grid-column:1/-1;padding:36px 12px;text-align:center;color:#918d83">连接云端后显示可预约日期</div>';
+    if (error) grid.innerHTML = '<div class="empty-calendar calendar-state-message is-error" role="alert">' + escapeHtml(error) + "</div>";
+    else if (!state.calendarReady) grid.innerHTML = '<div class="empty-calendar calendar-state-message" role="status"><span class="spinner" aria-hidden="true"></span><span>正在读取该设备的使用日期…</span></div>';
     else {
       grid.innerHTML = shown.join("");
       $$(".calendar-day", grid).forEach((button) => button.addEventListener("click", () => handleDateSelection(button.dataset.date)));

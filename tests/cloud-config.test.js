@@ -36,3 +36,11 @@ console.log("Service-state and date-only workflow regression checks passed.");
 assert(app.includes('["status", "Status"]'), "admin equipment status is interpreted by booking guards");
 assert(app.includes('"maintenance", "disabled", "fault", "broken"'), "maintenance and fault states block booking");
 console.log("Equipment availability regression checks passed.");
+
+assert(app.includes('设备目录暂时不可用'), "device-load failures are reflected in the calendar state");
+assert(app.includes('正在读取该设备的使用日期'), "calendar has an explicit loading state");
+assert(app.includes('请先从设备索引选择一件设备'), "calendar does not imply dates are selectable without a device");
+assert(app.includes('role="alert"'), "calendar request errors are announced accessibly");
+assert(css.includes("grid-template-columns:repeat(7,minmax(0,1fr))"), "calendar weekdays are constrained to seven responsive columns");
+assert(css.includes(".calendar-grid{display:block;width:100%;overflow:hidden}"), "calendar grid cannot force horizontal overflow");
+console.log("Calendar initialization and responsive layout regression checks passed.");
