@@ -537,10 +537,6 @@
     populateBookingDevices();
     renderBookingDates();
     $("#bookingDatePicker").value = state.selectedDate;
-    $("#bookingStartTime").value = "09:00";
-    $("#bookingEndTime").value = "11:00";
-    $("#bookingPurpose").value = "";
-    $("#bookingCoordination").checked = false;
     $("#slotSuggestions").innerHTML = "";
     $("#bookingMessage").textContent = "可继续在日历中选择日期，最多五天。";
     $("#bookingMessage").className = "form-message";
@@ -580,10 +576,6 @@
       const result = await window.Service.createReservation({
         deviceId: requestedDeviceId,
         dates: requestedDates,
-        startTime,
-        endTime,
-        purpose,
-        allowCoordination: $("#bookingCoordination").checked
       });
       const payload = unwrap(result.data);
       const message = field(payload, ["message", "msg"], "预约已写入云端。");
