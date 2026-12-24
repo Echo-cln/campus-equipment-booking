@@ -4,13 +4,13 @@
 (function () {
   "use strict";
   const config = window.SITE_CONFIG || {};
-  const base = String(config.courseApiBaseUrl || "http://127.0.0.1:12345").replace(/\\/+$/, "");
+  const base = String(config.courseApiBaseUrl || "http://127.0.0.1:12345").replace(/\/+$/, "");
   const timeout = Number(config.courseApiTimeoutMs) || 8000;
   const cache = new Map();
   function parseDotNetDate(value) {
     if (value instanceof Date) return value;
     if (typeof value === "number") return new Date(value);
-    const match = String(value || "").match(/\\/Date\\((-?\\d+)/);
+    const match = String(value || "").match(/\/Date\((-?\d+)/);
     if (match) return new Date(Number(match[1]));
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? null : date;
@@ -30,7 +30,7 @@
       if (!response.ok) throw new Error("课程模拟服务端返回 HTTP " + response.status);
       const text = await response.text();
       const type = response.headers.get("content-type") || "";
-      if (/xml/i.test(type) || /^\\s*</.test(text)) {
+      if (/xml/i.test(type) || /^\s*</.test(text)) {
         const doc = new DOMParser().parseFromString(text, "application/xml");
         if (doc.querySelector("parsererror")) throw new Error("课程服务端返回的 XML 无法解析。");
         return Array.from(doc.querySelectorAll("string")).map(node => node.textContent.trim());
