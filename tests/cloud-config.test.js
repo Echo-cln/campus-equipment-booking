@@ -22,6 +22,7 @@ assert(cloud.includes("CourseApi.getDevices") && cloud.includes("CourseApi.regis
 assert(api.includes("UseDates") && api.includes("getRecordByDate"), "registration and date query parameters are mapped");
 assert(api.includes("localStorage") && api.includes("staleMode"), "read-only offline snapshots are supported");
 assert(cloud.includes("stale:result.stale") && cloud.includes("CourseApi.stale"), "offline state is propagated to UI");
-assert(config.includes("http://127.0.0.1:12345"), "default local course service endpoint is configured");
+assert(config.includes("http://127.0.0.1:5500/course-api"), "same-origin local proxy endpoint is configured");
+assert(read("dev-server.py").includes("ALLOWED_ENDPOINTS"), "local proxy allow-lists documented course endpoints");
 assert(!/service[_-]?role\s*[:=]/i.test(config), "browser config contains no privileged Supabase key");
 console.log("Course API contract checks passed: endpoints, guest entry, date-only booking, data source and public-key hygiene.");
