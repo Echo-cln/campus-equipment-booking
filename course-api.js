@@ -17,7 +17,7 @@
   }
   function dateKey(value) {
     const raw=String(value||"");
-    const dotnet=raw.match(/\\/Date\\((-?\\d+)([+-]\\d{4})?\\)\\//);
+    const dotnet=raw.match(/\/Date\((-?\d+)([+-]\d{4})?\)\//);
     let date;
     if(dotnet) {
       const offset=dotnet[2] ? (Number(dotnet[2].slice(1,3))*60+Number(dotnet[2].slice(3,5)))*(dotnet[2][0]==="-"?-1:1) : 480;
