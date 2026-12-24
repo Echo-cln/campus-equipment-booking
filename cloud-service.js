@@ -34,7 +34,7 @@
         const records=await window.CourseApi.getRecordsByNo(id,start,end);
         return {No:id,UseCount:records.length};
       }));
-      return {data:{items:rows},stale:false};
+      return {data:{items:rows},stale:window.CourseApi.stale};
     },
     async createReservation({deviceId,dates}) {
       return window.CourseApi.registerDevice({deviceId,dates});
