@@ -18,15 +18,15 @@
     },
     async getDevices() {
       const result=await window.CourseApi.getDevices();
-      return {data:{items:result.data.items.map(deviceMap),total:result.data.total},stale:false};
+      return {data:{items:result.data.items.map(deviceMap),total:result.data.total},stale:result.stale};
     },
     async getDeviceNos() { return window.CourseApi.getDeviceNos(); },
     async getCalendar(args) { return window.CourseApi.getCalendar(args); },
     async getDailyUsage(args) { return window.CourseApi.getDailyUsage(args); },
     async getDeviceHistory(id,options) { return window.CourseApi.getDeviceHistory(id,options); },
     async getStatistics({deviceIds}) {
-      const rows=(await window.CourseApi.getDevices()).data.items;
-      return {data:rows.filter(r=>deviceIds.includes(String(r.No))).map(r=>({No:r.No,Name:r.Name,UseCount:Number(r.UseCount)||0})),stale:false};
+      const result=await window.CourseApi.getDevices(); const rows=result.data.items;
+      return {data:rows.filter(r=>deviceIds.includes(String(r.No))).map(r=>({No:r.No,Name:r.Name,UseCount:Number(r.UseCount)||0})),stale:result.stale};
     },
     async getRangeStatistics({deviceIds,start,end}) {
       if(!start||!end||start>end) throw new Error("请填写有效的统计日期范围。");
