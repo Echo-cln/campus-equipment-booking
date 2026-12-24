@@ -47,12 +47,16 @@
   const num = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
   function deviceCondition(device) {
     const raw = field(device, ["condition", "Condition", "health", "Health", "deviceStatus", "DeviceStatus", "maintenanceStatus", "MaintenanceStatus", "repairStatus", "RepairStatus", "statusNote", "status_note"], "");
+    const status = String(field(device, ["status", "Status"], "")).toLowerCase();
     const available = field(device, ["available", "isAvailable", "is_available"], null);
     const text = String(raw || "").trim();
     const faultFlag = ["isBroken", "IsBroken", "underMaintenance", "UnderMaintenance", "isDisabled", "IsDisabled"].some((key) => device && (device[key] === true || device[key] === 1));
-    if (faultFlag || available === false || available === 0 || /故障|维修|检修|停用|损坏|不可用|报废/.test(text)) return { label: text || "暂停预约", unavailable: true };
-    if (available === true || available === 1) return { label: text || "开放预约", unavailable: false };
-    return { label: text, unavailable: /故障|维修|检修|停用|损坏|不可用|报废/.test(text) };
+    if (faultFlag || ["maintenance", "disabled", "fault", "broken"].includes(status) || available === false || available === 0 || /故障|维修|检修|停用|损坏|不可用|报废/.test(text)) {
+      const label = text || (status === "maintenance" ? "维护中" : status === "fault" || status === "broken" ? "故障停用" : "暂停预约");
+      return { label, unavailable: true };
+    }
+    if (status === "available" || available === true || available === 1) return { label: text || "开放预约", unavailable: false };
+    return { label: text || "开放状态待确认", unavailable: false };
   }
   function displayField(value, fallback = "—") {
     return value === undefined || value === null || String(value).trim() === "" ? fallback : String(value);
@@ -136,7 +140,10 @@
     $("#offlineNote").textContent = kind === "offline" ? "课程服务端连接中断；重新连接后才能提交登记" : "设备与日期登记由老师提供的课程模拟服务端处理";
   }
   function showError(message) {
+    state.stale = true;
     setStatus("课程服务端异常", "offline", message);
+    $("#reserveButton").disabled = true;
+    $("#bookingHint").textContent = "课程服务端不可用，当前不能提交登记。";
   }
   function updateConnection(result) {
     if (result && result.stale) {
@@ -578,7 +585,7 @@
         dates: requestedDates,
       });
       const payload = unwrap(result.data);
-      const message = field(payload, ["message", "msg"], "预约已写入云端。");
+      const message = field(payload, ["message", "msg"], "课程模拟服务端已处理登记请求。");
       $("#bookingMessage").textContent = "提交成功：" + (requestedDevice ? deviceName(requestedDevice) : requestedDeviceId) + "，" + requestedDates.join("、") + "。" + message;
       $("#bookingMessage").classList.add("success");
       window.CloudWorkflow?.refresh();
@@ -822,6 +829,8 @@
     state.currentMonth += offset;
     if (state.currentMonth < 1) { state.currentMonth = 12; state.currentYear--; }
     if (state.currentMonth > 12) { state.currentMonth = 1; state.currentYear++; }
+    if (state.currentYear < calendarMinYear) { state.currentYear = calendarMinYear; state.currentMonth = 1; }
+    if (state.currentYear > calendarMaxYear) { state.currentYear = calendarMaxYear; state.currentMonth = 12; }
     state.calendarReady = false;
     loadCalendar();
   }
@@ -946,23 +955,6 @@
     $("#cancelBooking").addEventListener("click", () => $("#bookingDialog").close());
     $("#bookingDialog").addEventListener("close", () => { state.bookingMode = false; renderCalendar(); });
     $("#bookingDevice").addEventListener("change", (event) => { state.selectedDeviceId = event.target.value;  loadCalendar(); });
-    $("#slotSuggestions").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-slot-start]");
-      if (button) {
-        $("#bookingStartTime").value = button.dataset.slotStart;
-        $("#bookingEndTime").value = button.dataset.slotEnd;
-        $("#bookingMessage").textContent = "已填入建议时段，请重新提交预约。";
-        $("#slotSuggestions").innerHTML = "";
-        return;
-      }
-      const alternativeDevice = event.target.closest("[data-alt-device]");
-      if (alternativeDevice) {
-        $("#bookingDevice").value = alternativeDevice.dataset.altDevice;
-        state.selectedDeviceId = alternativeDevice.dataset.altDevice;
-        
-        notify("已切换候选设备；日期与时段保留，请重新提交前核对设备状态");
-      }
-    });
     $("#addBookingDate").addEventListener("click", () => {
       const date = $("#bookingDatePicker").value;
       if (!date) { notify("先选择一个日期"); return; }
