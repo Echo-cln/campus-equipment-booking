@@ -1,0 +1,107 @@
+/* Course v0.1 WCF adapter. The teacher's service is the source of truth
+   for equipment, date records and registration. It is intentionally date-based:
+   the protocol does not accept time slots, purpose text or user identity. */
+(function () {
+  "use strict";
+  const config = window.SITE_CONFIG || {};
+  const base = String(config.courseApiBaseUrl || "http://127.0.0.1:12345").replace(/\\/+$/, "");
+  const timeout = Number(config.courseApiTimeoutMs) || 8000;
+  const cache = new Map();
+  function parseDotNetDate(value) {
+    if (value instanceof Date) return value;
+    if (typeof value === "number") return new Date(value);
+    const match = String(value || "").match(/\\/Date\\((-?\\d+)/);
+    if (match) return new Date(Number(match[1]));
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  function dateKey(value) {
+    const date = parseDotNetDate(value);
+    if (!date) return "";
+    return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+  }
+  async function request(path, params = {}) {
+    const url = new URL(base + "/" + path);
+    Object.entries(params).forEach(([key,value]) => url.searchParams.set(key, String(value)));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(url.toString(), { method:"GET", mode:"cors", cache:"no-store", signal:controller.signal, headers:{Accept:"application/json, application/xml, text/xml, */*"} });
+      if (!response.ok) throw new Error("课程模拟服务端返回 HTTP " + response.status);
+      const text = await response.text();
+      const type = response.headers.get("content-type") || "";
+      if (/xml/i.test(type) || /^\\s*</.test(text)) {
+        const doc = new DOMParser().parseFromString(text, "application/xml");
+        if (doc.querySelector("parsererror")) throw new Error("课程服务端返回的 XML 无法解析。");
+        return Array.from(doc.querySelectorAll("string")).map(node => node.textContent.trim());
+      }
+      if (!text.trim()) return null;
+      try { return JSON.parse(text); } catch { return text.trim(); }
+    } catch (error) {
+      if (error.name === "AbortError") throw new Error("连接课程模拟服务端超时，请确认 127.0.0.1:12345 服务已启动。");
+      if (error instanceof TypeError) throw new Error("无法连接课程模拟服务端。请启动模拟服务端，并确认浏览器允许本地 HTTP 请求及 CORS。");
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
+  async function allDevices() {
+    if (cache.has("devices")) return cache.get("devices");
+    const rows = [];
+    for (let page=1; page<=50; page++) {
+      const part = await request("getDevices", {page,pageSize:1000});
+      if (!Array.isArray(part)) throw new Error("getDevices 未返回设备数组，请检查课程服务端版本。");
+      rows.push(...part);
+      if (part.length < 1000) break;
+    }
+    cache.set("devices", rows);
+    return rows;
+  }
+  const api = {
+    request, parseDotNetDate, dateKey,
+    async getDevices() { const rows=await allDevices(); return {data:{items:rows.map(d=>({...d,category:"共享设备",available:true,status:"available",condition:"预约状态以课程服务端为准"})),total:rows.length},stale:false}; },
+    async getDeviceNos() { return {data:await request("getDeviceNo"),stale:false}; },
+    async getRecordsByNo(no,start,end) {
+      const rows=await request("getRecordByNo",{no,start,end});
+      if (!Array.isArray(rows)) throw new Error("getRecordByNo 未返回登记记录数组。");
+      return rows;
+    },
+    async getCalendar({year,month,deviceId}) {
+      const start=year+"-"+String(month).padStart(2,"0")+"-01";
+      const last=new Date(Number(year),Number(month),0);
+      const end=year+"-"+String(month).padStart(2,"0")+"-"+String(last.getDate()).padStart(2,"0");
+      const rows=await this.getRecordsByNo(deviceId,start,end);
+      return {data:rows.map(r=>({ ...r, date:dateKey(r.UseDate), booked:true, mine:false })),stale:false};
+    },
+    async getDailyUsage({date,status,page=1,pageSize=5}) {
+      const rows=await request("getRecordByDate",{date,page,pageSize});
+      if (!Array.isArray(rows)) throw new Error("getRecordByDate 未返回登记记录数组。");
+      const devices=await allDevices();
+      const byNo=new Map(devices.map(d=>[String(d.No),d]));
+      let items=rows.map(r=>({...r,...(byNo.get(String(r.No))||{}),UseDate:dateKey(r.UseDate)||date,RegTime:r.RegTime,registrationTime:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",statusText:"已登记",reservationStatus:"confirmed",startTime:"全天",endTime:"全天",duration:"按日期登记",userName:"课程服务端记录"}));
+      if(status==="idle") {
+        const booked=new Set(items.map(r=>String(r.No)));
+        items=devices.filter(d=>!booked.has(String(d.No))).map(d=>({...d,UseDate:date,isNoRegistration:true,statusText:"暂无登记"}));
+      }
+      return {data:{items,total:rows.length===pageSize?page*pageSize+1:(page-1)*pageSize+rows.length},stale:false};
+    },
+    async getDeviceHistory(id,{page=1,pageSize=5}={}) {
+      const rows=await this.getRecordsByNo(id,"2000-01-01","2100-12-31");
+      const devices=await allDevices(); const device=devices.find(d=>String(d.No)===String(id))||{};
+      const mapped=rows.map(r=>({...r,...device,UseDate:dateKey(r.UseDate),startTime:"全天",endTime:"全天",duration:"按日期登记",statusText:"已登记",userName:"课程服务端记录"})).sort((a,b)=>String(b.UseDate).localeCompare(String(a.UseDate)));
+      const offset=(page-1)*pageSize;
+      return {data:{items:mapped.slice(offset,offset+pageSize),total:mapped.length},stale:false};
+    },
+    async registerDevice({deviceId,dates}) {
+      const ordered=[...new Set(dates)].sort();
+      if (!ordered.length) throw new Error("请至少选择一个使用日期。");
+      const result=await request("regDevice",{No:deviceId,UseDates:ordered.join(",")});
+      if (Array.isArray(result)&&result.length) {
+        const conflicts=result.map(dateKey).filter(Boolean);
+        if(conflicts.length) throw new Error("以下日期已被占用："+conflicts.join("、")+"。请移除冲突日期后重新提交。");
+      }
+      cache.delete("devices");
+      return {data:{items:[],message:"课程模拟服务端已处理登记请求。"},stale:false};
+    },
+    clearCache(){cache.clear();}
+  };
+  window.CourseApi=Object.freeze(api);
+})();
