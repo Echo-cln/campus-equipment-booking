@@ -572,17 +572,6 @@
       return;
     }
 
-    const startTime = $("#bookingStartTime").value;
-    const endTime = $("#bookingEndTime").value;
-    if (!startTime || !endTime || startTime >= endTime) {
-      $("#bookingMessage").textContent = "结束时间必须晚于开始时间。";
-      return;
-    }
-    const purpose = $("#bookingPurpose").value.trim();
-    if (!purpose) {
-      $("#bookingMessage").textContent = "请填写使用用途，便于后续确认。";
-      return;
-    }
     $("#slotSuggestions").innerHTML = "";
     const button = $("#submitBooking");
     button.disabled = true;
@@ -616,7 +605,7 @@
       const errorMessage = error.payload && (error.payload.message || error.payload.error)
         ? error.payload.message || error.payload.error
         : error.message;
-      renderBookingAlternatives(requestedDeviceId, requestedDates, startTime, endTime, errorMessage + " 请调整日期或时段后重试。");
+      renderBookingAlternatives(requestedDeviceId, requestedDates, "", "", errorMessage + " 请调整日期后重试。");
       $("#bookingMessage").classList.remove("success");
       updateConnection(null);
     } finally {
