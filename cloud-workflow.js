@@ -24,7 +24,7 @@
     $("#openCoordinationList").innerHTML='<article class="open-slot-card"><div><h4>日期调整与共享使用</h4><p>如所需设备已登记，可登录后登记候补，或与开放协调的预约者沟通。</p></div><button class="secondary-button" type="button" data-account-entry>账号登录</button></article><article class="open-slot-card"><div><h4>设备开放时间协调</h4><p>如需在设备日常开放时间之外使用，请提前联系管理员，确认安全检查和使用安排。</p></div></article>';
     $("#publicMaintenanceList").innerHTML='<p class="workflow-empty">暂无已发布维护安排。</p>';
   }
-  function setContext(user){ identity=user?.id?user:null; $("#adminService").hidden=identity?.role!=="admin"; document.body.dataset.signedIn=String(Boolean(identity)); if(!identity)resetGuest(); }
+  function setContext(user){ identity=user?.id?user:null; $("#adminService").hidden=identity?.role!=="admin"; document.body.dataset.signedIn=String(Boolean(identity)); if(!identity)resetGuest(); else { $("#publicNoticeList").innerHTML=presetHTML(); $("#noticeGrid").innerHTML=presetHTML(); } }
   function deviceOptions(){
     for(const id of ["issueDevice","maintenanceDevice","waitlistDevice","equipmentEditDevice"]){
       const select=$("#"+id); if(!select) continue;
@@ -109,7 +109,7 @@
     $("#joinWaitlist")?.addEventListener("click",async()=>{const device=$("#waitlistDevice").value,day=$("#waitlistDate").value;if(!identity?.id){feedback("请先登录。",true);return;}if(!device||!day){feedback("请选择设备和日期。",true);return;}if(day<window.CourseApi.dateKey(new Date())){feedback("该日期已过期。",true);return;}try{await window.AuthService.rest("waitlist",{method:"POST",body:{owner_id:identity.id,device_no:device,preferred_date:day},prefer:"return=representation"});await loadWaitlist();feedback("已加入云端候补名单。");}catch(e){feedback(e.message.includes("duplicate")?"该设备和日期已经在候补名单中。":"加入失败："+e.message,true);}});
     $$("[data-reservation-filter]").forEach(b=>b.addEventListener("click",()=>{ $$("[data-reservation-filter]").forEach(x=>x.classList.toggle("is-active",x===b)); const active=b.dataset.reservationFilter; $$("#workflowReservations .workflow-reservation").forEach(card=>{const done=["已完成","已取消"].includes(card.querySelector(".workflow-status")?.textContent);card.hidden=active==="active"?done:active==="done"?!done:false;});}));
   }
-  document.addEventListener("DOMContentLoaded",()=>{bind();resetGuest();document.addEventListener("click",e=>{if(e.target.closest("[data-account-entry]"))$("#logoutButton").click();});});
+  document.addEventListener("DOMContentLoaded",()=>{bind();if(!identity)resetGuest();else { $("#publicNoticeList").innerHTML=presetHTML(); $("#noticeGrid").innerHTML=presetHTML(); }document.addEventListener("click",e=>{if(e.target.closest("[data-account-entry]"))$("#logoutButton").click();});});
   window.CloudWorkflow=Object.freeze({setContext(user){setContext(user);},setDevices(value){devices=value||[];deviceOptions();},refresh});
 })();
 
