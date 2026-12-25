@@ -22,6 +22,10 @@ ALLOWED_ENDPOINTS = {
 
 
 class AppHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, max-age=0")
+        super().end_headers()
+
     def do_GET(self):
         parsed = urlsplit(self.path)
         if parsed.path.startswith("/course-api/"):
@@ -64,7 +68,6 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
             return
