@@ -7,13 +7,13 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css" />
-  <script src="config.js"></script>
-  <script src="course-api.js" defer></script>
-  <script src="auth-service.js" defer></script>
-  <script src="cloud-service.js" defer></script>
-  <script src="cloud-workflow.js" defer></script>
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261225b" />
+  <script src="config.js?v=20261225b"></script>
+  <script src="course-api.js?v=20261225b" defer></script>
+  <script src="auth-service.js?v=20261225b" defer></script>
+  <script src="cloud-service.js?v=20261225b" defer></script>
+  <script src="cloud-workflow.js?v=20261225b" defer></script>
+  <script src="app.js?v=20261225b" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -70,7 +70,7 @@
         <a class="nav-link admin-nav-link" id="adminNavLink" href="#adminPanel" hidden>数据统计</a>
       </nav>
       <div class="top-actions">
-        <div class="role-switch" role="group" aria-label="角色切换"><button type="button" id="userViewButton" aria-pressed="true">用户端</button><button type="button" id="adminViewButton" aria-pressed="false">管理端</button></div><span class="identity-chip" id="identityChip">访客</span>
+        <div class="role-switch" role="group" aria-label="角色切换"><span class="role-label">当前角色</span><button type="button" id="userViewButton" aria-pressed="true">用户端</button><button type="button" id="adminViewButton" aria-pressed="false">管理端</button></div><button type="button" class="secondary-button" id="topAdminLogin">管理员登录</button><span class="identity-chip" id="identityChip">访客</span>
         <button class="server-status" id="serverStatus" type="button" title="连接状态">
           <span class="status-dot"></span><span class="status-label">连接中</span>
         </button>
@@ -218,9 +218,9 @@
               <label for="issueType">问题类型</label><select id="issueType"><option>设备故障</option><option>配件缺失</option><option>使用安全</option><option>其他问题</option></select>
               <label for="issueDescription">问题描述</label><textarea id="issueDescription" rows="3" maxlength="240" placeholder="请描述现象、发生时间或缺少的配件" required></textarea>
               <button class="secondary-button" type="submit">提交问题记录</button>
-              <p class="workflow-helper">问题会提交给管理员跟进；发现安全隐患时，请同时联系设备管理员。</p>
+              
             </form>
-            <div class="waitlist-box"><div><strong>找不到合适日期？</strong><p>登记设备和日期，候补名单会保存在账号下。</p></div><label for="waitlistDevice">设备</label><select id="waitlistDevice" aria-label="候补设备"><option value="">选择设备</option></select><label for="waitlistDate">日期</label><input id="waitlistDate" type="date" /><button type="button" class="secondary-button" id="joinWaitlist">加入候补</button></div>
+            <div class="waitlist-box"><div><strong>找不到合适日期？</strong></div><label for="waitlistDevice">设备</label><select id="waitlistDevice" aria-label="候补设备"><option value="">选择设备</option></select><label for="waitlistDate">日期</label><input id="waitlistDate" type="date" /><button type="button" class="secondary-button" id="joinWaitlist">加入候补</button></div>
             <div id="myWaitlist" class="compact-record-list"></div>
             <div id="myIssueList" class="compact-record-list"></div>
           </section>
@@ -256,7 +256,7 @@
         <div class="notice-grid" id="noticeGrid"><p class="workflow-empty">暂无公告。</p></div>
       </section>
 
-      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><a href="#home">回到首页 ↑</a></footer>
+      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><small>版本 2026.12.25 B</small><a href="#home">回到首页 ↑</a></footer>
     </main>
   </div>
 
