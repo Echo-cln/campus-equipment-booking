@@ -2483,3 +2483,71 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .calendar-weekdays span{font-size:10px;letter-spacing:-.04em}
   .day-number{width:26px;height:26px;font-size:13px}
 }
+
+
+/* Product navigation, compact controls and consistent spacing. */
+[hidden]{display:none!important}
+body[data-page="home"] .service-desk,body[data-page="home"] .guide-section,body[data-page="home"] .notices-section,
+body[data-page="devices"] .hero,body[data-page="devices"] .main-panel,body[data-page="devices"] .info-section,
+body[data-page="adminPanel"] .hero,body[data-page="adminPanel"] .info-section,
+body[data-page="serviceDesk"] .hero,body[data-page="serviceDesk"] .guide-section,body[data-page="serviceDesk"] .notices-section,
+body[data-page="guide"] .hero,body[data-page="guide"] .service-desk,body[data-page="guide"] .notices-section,
+body[data-page="notices"] .hero,body[data-page="notices"] .service-desk,body[data-page="notices"] .guide-section{display:none!important}
+body[data-page="devices"] .workspace{display:block;max-width:1280px;margin:auto}
+body[data-page="devices"] .device-panel{min-height:0;padding:28px}
+body[data-page="devices"] .device-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;max-height:none;overflow:visible}
+body[data-page="devices"] .device-card{display:flex;flex-direction:column;align-items:stretch;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;gap:0}
+body[data-page="devices"] .device-card:before{display:none}
+body[data-page="devices"] .device-visual{height:160px;min-height:160px}
+body[data-page="devices"] .device-info{padding:16px;display:flex;flex:1;flex-direction:column;gap:10px}
+body[data-page="devices"] .device-card-actions{margin-top:auto}
+body[data-page="devices"] .device-number{display:none}
+body[data-page="devices"] .device-title{font-size:20px}
+.catalog-filters{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 15px;align-items:center}
+.catalog-filters label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.catalog-filters select{min-width:105px}
+.role-switch{display:flex;gap:3px;background:#e8eae2;padding:3px;border-radius:10px;white-space:nowrap}
+.role-switch button{border:0;background:transparent;color:#526557;font:inherit;font-size:12px;padding:8px 10px;border-radius:7px;cursor:pointer}
+.role-switch button[aria-pressed="true"]{background:#526b59;color:#fff}
+.topbar{height:auto;min-height:76px;flex-wrap:wrap;gap:12px;padding:12px 0}
+.main-nav{gap:18px;flex-wrap:wrap}
+.top-actions{gap:9px;flex-wrap:wrap;margin-left:auto}
+.brand-subtitle{display:none}
+.panel,.info-section,.service-card,.chart-card,.summary-card{border-radius:12px}
+.primary-button,.secondary-button,.icon-button,.guest-entry-button,.logout-button{border-radius:8px}
+select,input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),textarea,
+.booking-dialog input,.booking-dialog select,.login-form input,.workflow-form select,.workflow-form input,.workflow-form textarea,
+.waitlist-box select,.waitlist-box input{border-radius:9px;min-height:42px;font-size:14px;box-sizing:border-box}
+select{appearance:none;background-color:#fffefa;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%2367796b' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding:9px 32px 9px 12px;border:1px solid #d8d0c1;color:var(--ink);max-width:100%}
+.booking-dialog,.device-detail-dialog{border-radius:16px;padding:28px;max-width:calc(100vw - 24px)}
+.booking-dialog .date-picker-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.date-chip{border-radius:8px;padding:8px 11px;background:#e7eee5;color:#405e49;border:1px solid #c4d2c3;margin:0}
+.date-chip.is-conflict{background:#fae7e2;border-color:#ce8f83;color:#963f32}
+.calendar-day.is-past:not(.has-booking) .day-number{color:#a29d92}
+.booking-hint:empty,.usage-data-note:empty,.stats-period-note:empty,.chart-caption:empty,.admin-device-note:empty,.guest-entry-note:empty,.detail-status-note:empty,.form-message:empty{display:none}
+.service-user-grid,.admin-service-grid{align-items:start;gap:20px}
+.service-card{min-width:0;padding:24px}
+.workflow-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center}
+.workflow-form label{font-weight:600;margin-top:6px}
+.workflow-form select,.workflow-form input,.workflow-form textarea{width:100%;padding:10px 12px}
+.workflow-form select{padding-right:32px}
+.waitlist-box{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;align-items:end}
+.waitlist-box>div,.waitlist-box button{grid-column:1/-1}
+.waitlist-box label{grid-column:1/-1;font-size:13px}
+.waitlist-box select,.waitlist-box input{grid-column:1/-1}
+.notice-board-list,.notice-grid,.coordination-board-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.notice-card,.open-slot-card,.compact-record,.workflow-reservation{border-radius:10px}
+.notice-card h3{font-size:17px;line-height:1.5}
+.notice-card p,.open-slot-card p{font-size:14px;line-height:1.7}
+body[data-admin-access="false"] .import-json-button,body[data-admin-access="false"] .admin-device-state{display:none!important}
+body[data-admin-access="false"] .admin-device-row{grid-template-columns:18px minmax(0,1fr) auto auto}
+body[data-signed-in="false"] #issueForm,body[data-signed-in="false"] .waitlist-box,body[data-signed-in="false"] .reservation-filters{display:none}
+body[data-signed-in="false"] .request-center::after{content:"登录账号后提交报修或候补。";display:block;color:var(--muted);margin:16px 0}
+body[data-signed-in="false"] #workflowReservations{display:none}
+#localReceipts h4{margin:12px 0;font-size:15px}
+.usage-table{min-width:580px}
+.usage-table td,.usage-table th{white-space:normal}
+@media(max-width:760px){.top-actions{margin-left:0}.main-nav{flex-wrap:nowrap;width:100%;order:3}.role-switch button{padding:7px 9px}.service-card{padding:16px}.service-user-grid,.admin-service-grid{grid-template-columns:1fr}.catalog-filters{gap:8px}.brand-name{font-size:21px}body[data-page="devices"] .device-panel{padding:14px}.booking-dialog,.device-detail-dialog{padding:20px}}
+body[data-admin-access="true"] #adminAccountButton,body[data-admin-access="false"] #adminAccountButton + a{display:none}
+.admin-service-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){.admin-service-grid{grid-template-columns:1fr}}

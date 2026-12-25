@@ -216,7 +216,7 @@
   function setMessage(text, error) { const node = $("#loginError"); if (node) { node.textContent = text; node.classList.toggle("is-error", Boolean(error)); node.classList.toggle("is-success", !error); } }
   function dispatchIdentity(value) { identity = value; document.dispatchEvent(new CustomEvent("auth:session", { detail: value })); }
   async function init() {
-    if (!ready) { $("#authSetupNote").hidden = false; $("#authSubmit").disabled = true; $("#loginAccount").disabled = true; $("#loginPassword").disabled = true; setMessage("请先配置 Supabase 项目地址和 publishable key。", true); return null; }
+    if (!ready) { $("#authSetupNote").hidden = false; $("#authSubmit").disabled = true; $("#loginAccount").disabled = true; $("#loginPassword").disabled = true; setMessage("账号登录暂不可用。", true); return null; }
     $("#authSetupNote").hidden = true;
     const callbackMessage = await handleAuthCallback().catch((error) => "验证链接无效或已过期：" + error.message);
     if (mode === "reset") setMode("reset");
@@ -243,5 +243,6 @@
       finally { button.disabled = false; }
     });
   });
-  window.AuthService = Object.freeze({ configured: ready, init, getIdentity, signOut, rest, get token() { return currentToken(); }, async startChat(reservationId) { const conversation = await loadChat(reservationId); window.currentConversationId = conversation.conversation_id || conversation.id; await renderMessages(window.currentConversationId); return conversation; }, refreshChat: renderMessages, sendMessage, setMode });
+  window.AuthService = Object.freeze({ configured: ready, init, getIdentity, signOut, rest, get token() { return currentToken(); }, get hasSession() { try { return Boolean(session?.access_token || JSON.parse(localStorage.getItem(storageKey)||"null")?.access_token); } catch { return false; } }, async startChat(reservationId) { const conversation = await loadChat(reservationId); window.currentConversationId = conversation.conversation_id || conversation.id; await renderMessages(window.currentConversationId); return conversation; }, refreshChat: renderMessages, sendMessage, setMode });
 })();
+

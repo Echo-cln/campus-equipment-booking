@@ -10,7 +10,7 @@
     status:row.status||"unknown", condition:row.condition||""
   });
   async function enrichWithCloudMetadata(rows) {
-    if (!window.AuthService?.configured || !(await window.AuthService.getIdentity())) return rows;
+    if (!window.AuthService?.configured || !window.AuthService.hasSession) return rows;
     try {
       const metadata=await window.AuthService.rest("equipment",{query:{select:"device_no,category,location,model,open_hours,max_duration_minutes,status,status_note,description"}});
       const byNo=new Map((metadata||[]).map(item=>[String(item.device_no),item]));
@@ -28,7 +28,7 @@
     get lastError() { return reachable?"":"课程模拟服务端尚未完成连接检查"; },
     cloud:false,routes:{},
     async checkHealth(){
-      try{await window.CourseApi.getDevices();reachable=true;return{data:true,stale:false};}
+      try{const r=await window.CourseApi.getDevices();reachable=!r.stale;return{data:reachable,stale:r.stale};}
       catch(error){reachable=false;throw error;}
     },
     async getDevices(){
@@ -49,9 +49,10 @@
     },
     async getRangeStatistics({deviceIds,start,end}){
       if(!start||!end||start>end)throw new Error("请填写有效的统计日期范围。");
-      const rows=await Promise.all(deviceIds.map(async id=>({No:id,UseCount:(await window.CourseApi.getRecordsByNo(id,start,end)).length})));
-      reachable=!window.CourseApi.stale;
-      return{data:{items:rows},stale:window.CourseApi.stale};
+      const rows=[]; let stale=false;
+      for(const id of deviceIds){const records=await window.CourseApi.getRecordsByNo(id,start,end);stale=stale||window.CourseApi.stale;rows.push({No:id,UseCount:records.length});}
+      reachable=!stale;
+      return{data:{items:rows},stale:stale||window.CourseApi.stale};
     },
     async createReservation({deviceId,dates}){
       const result=await window.CourseApi.registerDevice({deviceId,dates});reachable=true;return result;
@@ -65,3 +66,4 @@
   };
   window.CloudService=Object.freeze(service);
 })();
+

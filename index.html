@@ -26,7 +26,7 @@
       </header>
       <div class="login-card-wrap">
         <section class="login-panel" aria-labelledby="loginTitle">
-          <div class="login-panel-heading"><span class="section-index">校园共享设备 · 预约与登记</span><h1 id="loginTitle">让每一次借用，<br>都有迹可循。</h1><p id="authIntro">使用邮箱登录，或注册新账号开始预约。</p></div>
+          <div class="login-panel-heading"><h1 id="loginTitle">账号登录</h1><p id="authIntro">使用邮箱登录，或注册新账号开始预约。</p></div>
           <form id="loginForm" class="login-form" novalidate>
             <label for="authDisplayName" id="authDisplayNameLabel" hidden>姓名或称呼</label><input id="authDisplayName" name="displayName" autocomplete="name" maxlength="40" placeholder="填写页面中显示的称呼" hidden />
             <label for="loginAccount">邮箱</label><input id="loginAccount" name="email" type="email" autocomplete="email" required placeholder="name@example.com" />
@@ -39,13 +39,13 @@
             <button type="button" data-auth-action="signup">注册账号</button>
             <button type="button" data-auth-action="forgot">忘记密码？</button><button type="button" data-auth-action="resend">重发验证邮件</button>
           </div>
-          <button type="button" class="guest-entry-button" id="guestEntry">直接进入设备登记（课程服务端） →</button>
-          <p class="guest-entry-note">无需账号；设备、日期与登记结果直接使用老师提供的模拟服务端。管理员扩展功能需另行配置账号服务。</p>
+          <button type="button" class="guest-entry-button" id="guestEntry">进入用户端</button><button type="button" class="secondary-button" id="adminLoginEntry">管理员登录</button>
+          <p class="guest-entry-note"></p>
           <div class="auth-links auth-secondary-links" id="authSecondaryLinks" hidden>
             <button type="button" data-auth-action="resend">重新发送验证邮件</button>
             <button type="button" data-auth-action="login">返回登录</button>
           </div>
-          <p class="auth-setup-note" id="authSetupNote" hidden>认证服务尚未配置。管理员完成项目部署配置后，用户即可注册并通过邮箱验证登录。</p>
+          <p class="auth-setup-note" id="authSetupNote" hidden>账号登录暂不可用。</p>
         </section>
       </div>
       <footer class="login-footer"><span>设备一览</span><i></i><span>预约登记</span><i></i><span>使用记录</span></footer>
@@ -67,14 +67,14 @@
         <a class="nav-link" href="#serviceDesk">预约与服务</a>
         <a class="nav-link" href="#guide">使用说明</a>
         <a class="nav-link" href="#notices">公告</a>
-        <a class="nav-link admin-nav-link" id="adminNavLink" href="#adminPanel" hidden>后台统计</a>
+        <a class="nav-link admin-nav-link" id="adminNavLink" href="#adminPanel" hidden>数据统计</a>
       </nav>
       <div class="top-actions">
-        <span class="identity-chip" id="identityChip">已登录</span>
-        <button class="server-status" id="serverStatus" type="button" title="查看云端连接状态">
+        <div class="role-switch" role="group" aria-label="角色切换"><button type="button" id="userViewButton" aria-pressed="true">用户端</button><button type="button" id="adminViewButton" aria-pressed="false">管理端</button></div><span class="identity-chip" id="identityChip">访客</span>
+        <button class="server-status" id="serverStatus" type="button" title="连接状态">
           <span class="status-dot"></span><span class="status-label">连接中</span>
         </button>
-        <button class="logout-button" id="logoutButton" type="button">退出</button>
+        <button class="logout-button" id="logoutButton" type="button">账号登录</button>
       </div>
     </header>
 
@@ -83,7 +83,7 @@
         <div class="hero-copy">
           <p class="eyebrow"><span class="eyebrow-rule"></span>校园工坊 · 共享设备服务</p>
           <h1 id="heroTitle">今天，想用哪件？</h1>
-          <p class="hero-description">查看设备使用情况与开放时段，选择日期后提交预约。</p>
+          <p class="hero-description">查看设备使用情况，选择日期提交预约。</p>
         </div>
         <div class="hero-art" aria-hidden="true">
           <svg viewBox="0 0 620 220" role="img">
@@ -100,7 +100,7 @@
       <section class="workspace" aria-label="共享设备预约工作区">
         <aside class="device-panel panel" id="devices">
           <div class="panel-heading device-heading">
-            <div><span class="section-index">01 / CATALOG</span><h2>设备索引</h2></div>
+            <div><h2>设备一览</h2></div>
             <span class="record-count" id="deviceCount">— 件设备</span>
           </div>
           <label class="search-box">
@@ -108,7 +108,7 @@
             <input id="deviceSearch" type="search" placeholder="搜索设备名称或编号" autocomplete="off" />
             <span class="sr-only">搜索设备</span>
           </label>
-          <div class="device-list" id="deviceList" aria-live="polite">
+          <div class="catalog-filters"><label>类别 <select id="deviceCategory"><option value="">全部类别</option></select></label><label>排序 <select id="deviceSort"><option value="default">默认顺序</option><option value="name">设备名称</option><option value="count">使用次数</option></select></label></div><div class="device-list" id="deviceList" aria-live="polite">
             <div class="loading-state"><span class="spinner"></span><span>正在读取设备目录…</span></div>
           </div>
           <div class="pagination" id="devicePagination" aria-label="设备列表分页">
@@ -121,7 +121,7 @@
           <div class="calendar-panel panel">
             <div class="calendar-toolbar">
               <div class="calendar-title-wrap">
-                <span class="section-index">02 / CALENDAR</span>
+                
                 <div class="calendar-title-row"><button class="month-picker-trigger" id="monthPickerToggle" type="button" aria-expanded="false" aria-controls="monthYearPicker"><h2 id="monthTitle">日历</h2><span aria-hidden="true">⌄</span></button><span class="selected-device-label" id="selectedDeviceLabel">选择设备查看使用日期</span></div>
                 <div class="month-year-picker" id="monthYearPicker" hidden>
                   <label for="calendarYear">年份</label><select id="calendarYear" aria-label="选择年份"></select>
@@ -137,21 +137,21 @@
             <div class="calendar-legend"><span><i class="legend-dot dot-mine"></i>我的预约</span><span><i class="legend-dot dot-busy"></i>已有预约</span><span><i class="legend-dot dot-free"></i>暂无预约</span></div>
             <div class="calendar-grid" id="calendarGrid" aria-label="日历">
               <div class="calendar-weekdays"><span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span></div>
-              <div class="calendar-days" id="calendarDays"><div class="empty-calendar">连接云端后显示可预约日期</div></div>
+              <div class="calendar-days" id="calendarDays"><div class="empty-calendar">正在读取日历…</div></div>
             </div>
           </div>
 
           <section class="usage-panel panel" id="usagePanel" aria-labelledby="usageTitle">
             <div class="usage-heading">
-              <div><span class="section-index">03 / DAILY LOG</span><h2 id="usageTitle">当日使用登记</h2></div>
+              <div><h2 id="usageTitle">当日使用登记</h2></div>
               <div class="usage-filters"><span class="usage-date" id="usageDate">请选择日期</span><div class="segmented" role="group" aria-label="使用状态筛选"><button class="is-active" data-usage="used">已有预约</button><button data-usage="idle">暂无预约</button></div></div>
             </div>
-            <p class="usage-data-note" id="usageDataNote">时段、预计时长、登记人和设备状态按云端预约与设备资料显示。</p>
+            <p class="usage-data-note" id="usageDataNote"></p>
             <div class="usage-table-wrap">
-              <table class="usage-table"><thead><tr><th>日期与设备</th><th>登记时段</th><th>预计时长</th><th>登记人</th><th>设备/预约状态</th><th>沟通</th></tr></thead><tbody id="usageRows"><tr><td colspan="6" class="table-empty">选择日期后查看当天设备使用情况</td></tr></tbody></table>
+              <table class="usage-table"><thead><tr><th>使用日期</th><th>设备名称</th><th>设备编号</th><th>登记时间</th><th>状态</th><th>操作</th></tr></thead><tbody id="usageRows"><tr><td colspan="6" class="table-empty">选择日期后查看当天设备使用情况</td></tr></tbody></table>
             </div>
             <div class="usage-bottom-bar"><div class="usage-pagination"><span id="usagePageLabel">—</span><div><button class="icon-button" id="usagePrev" aria-label="上一页" disabled>‹</button><button class="icon-button" id="usageNext" aria-label="下一页" disabled>›</button></div></div><button class="primary-button" id="reserveButton" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 4h2m3 0h2"/></svg><span>预约所选设备</span><span class="button-arrow">→</span></button></div>
-            <p class="booking-hint" id="bookingHint">选择设备和日期后，可以提交云端预约；设备开放状态以管理员登记为准。</p>
+            <p class="booking-hint" id="bookingHint"></p>
           </section>
 
         </section>
@@ -163,7 +163,7 @@
             <h2>设备索引</h2>
             <label class="select-current"><input type="checkbox" id="selectCurrentPage"><span>全选本页</span></label>
           </div>
-          <p class="admin-device-note">导入设备后，在此设置开放状态；故障标记和维护安排由管理员维护。</p>
+          <p class="admin-device-note"></p>
           <div class="admin-device-list" id="statsDeviceList"><p class="table-empty">正在读取设备目录…</p></div>
           <div class="admin-device-pagination">
             <span id="statsPageLabel">第 1 页</span>
@@ -172,8 +172,8 @@
         </aside>
         <section class="admin-analysis panel">
           <div class="admin-analysis-heading">
-            <div class="admin-title-copy"><span class="section-index">04 / OVERVIEW</span><h2>数据统计</h2><p>按设备目录中的累计使用次数汇总与对比</p></div>
-            <div class="admin-actions"><label class="secondary-button import-json-button" for="deviceImportFile">导入设备 JSON</label><input id="deviceImportFile" type="file" accept="application/json,.json" hidden><button class="secondary-button" id="selectAllDevices" type="button">选择全部设备</button><button class="secondary-button" id="clearSelection" type="button">清空选择</button></div>
+            <div class="admin-title-copy"><h2>数据统计</h2><p>按设备目录中的累计使用次数汇总与对比</p></div>
+            <div class="admin-actions"><button class="secondary-button" type="button" id="adminAccountButton" data-account-entry>管理员登录</button><a class="secondary-button" href="#serviceDesk">设备服务管理</a><label class="secondary-button import-json-button" for="deviceImportFile">导入设备 JSON</label><input id="deviceImportFile" type="file" accept="application/json,.json" hidden><button class="secondary-button" id="selectAllDevices" type="button">选择全部设备</button><button class="secondary-button" id="clearSelection" type="button">清空选择</button></div>
           </div>
           <div class="stats-summary" aria-label="已选设备汇总">
             <article class="summary-card"><strong id="selectedDeviceTotal">0</strong><span>已选设备</span></article>
@@ -182,11 +182,11 @@
             <article class="summary-card"><strong class="summary-top" id="mostUsedDevice">—</strong><span id="mostUsedCount">使用最多设备</span></article>
           </div>
           <div class="chart-card admin-chart-card">
-            <div class="chart-title"><div><span class="section-index">USE COUNT</span><h3 id="statsChartTitle">设备累计使用次数对比</h3></div><span class="cumulative-badge" id="statsRange">累计使用</span></div>
+            <div class="chart-title"><div><h3 id="statsChartTitle">设备累计使用次数对比</h3></div><span class="cumulative-badge" id="statsRange">累计使用</span></div>
             <div class="stats-period-toolbar">
               <label for="statsPeriod">统计范围</label>
               <select id="statsPeriod"><option value="all">累计</option><option value="month">本月</option><option value="30days">近 30 天</option><option value="custom">自定义日期</option></select>
-              <span class="stats-period-note" id="statsPeriodNote">累计统计沿用 UseCount</span>
+              <span class="stats-period-note" id="statsPeriodNote"></span>
             </div>
             <div class="custom-range" id="customStatsRange" hidden>
               <label>开始日期 <input type="date" id="statsStartDate" /></label>
@@ -195,81 +195,81 @@
               <button class="secondary-button" id="applyStatsRange" type="button">应用区间</button>
               <p class="range-error" id="statsRangeError" role="alert"></p>
             </div>
-            <p class="chart-caption" id="statsChartCaption">累计次数取自设备目录的 UseCount 字段。</p>
+            <p class="chart-caption" id="statsChartCaption"></p>
             <div class="bar-chart" id="statsChart"><p class="table-empty">请在左侧设备列表中勾选设备，这里会显示使用次数对比柱状图。</p></div>
           </div>
         </section>
       </section>
 
       <section class="service-desk info-section" id="serviceDesk" aria-labelledby="serviceDeskTitle">
-        <div class="info-heading service-desk-heading"><div><span class="section-index">RESERVATION / SERVICE DESK</span><h2 id="serviceDeskTitle">预约与设备服务</h2><p>预约、报修、维护与公告保存在云端，并按账号权限显示。</p></div><span class="local-badge">云端记录</span></div>
+        <div class="info-heading service-desk-heading"><div><h2 id="serviceDeskTitle">预约与设备服务</h2></div></div>
         <p class="workflow-feedback" id="workflowFeedback" role="status" aria-live="polite"></p>
 
         <div class="service-user-grid">
           <section class="service-card reservation-center" aria-labelledby="reservationCenterTitle">
-            <div class="service-card-heading"><div><span class="section-index">MY DESK</span><h3 id="reservationCenterTitle">我的预约</h3></div><span id="reservationCount" class="count-pill">0 条</span></div>
+            <div class="service-card-heading"><div><h3 id="reservationCenterTitle">我的预约</h3></div><span id="reservationCount" class="count-pill">0 条</span></div>
             <div class="reservation-filters" role="group" aria-label="预约筛选"><button type="button" class="is-active" data-reservation-filter="all">全部</button><button type="button" data-reservation-filter="active">进行中</button><button type="button" data-reservation-filter="done">已结束</button></div>
-            <div class="workflow-list" id="workflowReservations"><p class="workflow-empty">提交预约后，这里会显示时段、用途、进度和交接操作。</p></div>
+            <div id="localReceipts" class="workflow-list"></div><div class="workflow-list" id="workflowReservations"><p class="workflow-empty">暂无账号预约记录。</p></div>
           </section>
           <section class="service-card request-center" aria-labelledby="requestCenterTitle">
-            <div class="service-card-heading"><div><span class="section-index">CARE / WAITLIST</span><h3 id="requestCenterTitle">设备报修与候补</h3></div></div>
+            <div class="service-card-heading"><div><h3 id="requestCenterTitle">设备报修与候补</h3></div></div>
             <form id="issueForm" class="workflow-form">
-              <label for="issueDevice">设备</label><select id="issueDevice" required><option value="">先加载设备目录</option></select>
+              <label for="issueDevice">设备</label><select id="issueDevice" required><option value="">选择设备</option></select>
               <label for="issueType">问题类型</label><select id="issueType"><option>设备故障</option><option>配件缺失</option><option>使用安全</option><option>其他问题</option></select>
               <label for="issueDescription">问题描述</label><textarea id="issueDescription" rows="3" maxlength="240" placeholder="请描述现象、发生时间或缺少的配件" required></textarea>
               <button class="secondary-button" type="submit">提交问题记录</button>
               <p class="workflow-helper">问题会提交给管理员跟进；发现安全隐患时，请同时联系设备管理员。</p>
             </form>
-            <div class="waitlist-box"><div><strong>找不到合适时段？</strong><p>登记设备和日期，候补名单会保存在账号下。</p></div><label for="waitlistDevice">设备</label><select id="waitlistDevice" aria-label="候补设备"><option value="">选择设备</option></select><label for="waitlistDate">日期</label><input id="waitlistDate" type="date" /><button type="button" class="secondary-button" id="joinWaitlist">加入候补</button></div>
+            <div class="waitlist-box"><div><strong>找不到合适日期？</strong><p>登记设备和日期，候补名单会保存在账号下。</p></div><label for="waitlistDevice">设备</label><select id="waitlistDevice" aria-label="候补设备"><option value="">选择设备</option></select><label for="waitlistDate">日期</label><input id="waitlistDate" type="date" /><button type="button" class="secondary-button" id="joinWaitlist">加入候补</button></div>
             <div id="myWaitlist" class="compact-record-list"></div>
             <div id="myIssueList" class="compact-record-list"></div>
           </section>
         </div>
-        <section class="service-card coordination-board" aria-labelledby="coordinationBoardTitle"><div class="service-card-heading"><div><span class="section-index">SHARED SLOTS</span><h3 id="coordinationBoardTitle">开放协调的时段</h3><p>预约者主动开放后，其他已注册用户可联系；不展示联系方式。</p></div></div><div id="openCoordinationList" class="coordination-board-list"><p class="workflow-empty">当前没有开放协调的预约。</p></div></section>
+        <section class="service-card coordination-board" aria-labelledby="coordinationBoardTitle"><div class="service-card-heading"><div><h3 id="coordinationBoardTitle">预约协调</h3></div></div><div id="openCoordinationList" class="coordination-board-list"><p class="workflow-empty">暂无开放协调的预约。</p></div></section>
         <section class="service-card admin-service" id="adminService" hidden aria-label="管理员设备服务工作台">
-          <div class="service-card-heading"><div><span class="section-index">ADMIN / OPERATIONS</span><h3>设备服务工作台</h3><p>处理云端报修、登记维护安排并发布项目公告。</p></div><span class="local-badge">管理员权限</span></div>
+          <div class="service-card-heading"><div><h3>设备服务工作台</h3><p></p></div><span class="local-badge">管理员权限</span></div>
           <div class="admin-service-grid">
             <section><h4>设备档案</h4><form id="equipmentEditForm" class="workflow-form compact-form"><label for="equipmentEditDevice">设备</label><select id="equipmentEditDevice" required><option value="">选择设备</option></select><label for="equipmentCategory">类别</label><input id="equipmentCategory" maxlength="60" placeholder="如：影像设备"><label for="equipmentLocation">存放位置</label><input id="equipmentLocation" maxlength="120" placeholder="楼宇、房间或柜号"><label for="equipmentModel">品牌与型号</label><input id="equipmentModel" maxlength="120"><label for="equipmentHours">开放时段</label><input id="equipmentHours" maxlength="80" placeholder="工作日 09:00—18:00"><label for="equipmentDuration">单次最长借用（分钟）</label><input id="equipmentDuration" type="number" min="1" max="10080"><label for="equipmentStatusNote">状态备注</label><input id="equipmentStatusNote" maxlength="160" placeholder="可留空"><label for="equipmentDescription">设备说明</label><textarea id="equipmentDescription" rows="3" maxlength="500"></textarea><button class="secondary-button" type="submit">保存档案</button></form></section>
             <section><h4>待处理的问题记录</h4><div id="adminIssueList" class="workflow-list"><p class="workflow-empty">暂无问题记录。</p></div></section>
-            <section><h4>维护安排</h4><form id="maintenanceForm" class="workflow-form compact-form"><label for="maintenanceDevice">设备</label><select id="maintenanceDevice" required><option value="">先加载设备目录</option></select><label for="maintenanceDate">维护日期</label><input id="maintenanceDate" type="date" required><label for="maintenanceNote">维护内容</label><input id="maintenanceNote" maxlength="120" required placeholder="例：更换电池并进行安全检查"><button class="secondary-button" type="submit">发布维护安排</button></form><div id="maintenanceList" class="compact-record-list"></div></section>
+            <section><h4>维护安排</h4><form id="maintenanceForm" class="workflow-form compact-form"><label for="maintenanceDevice">设备</label><select id="maintenanceDevice" required><option value="">选择设备</option></select><label for="maintenanceDate">维护日期</label><input id="maintenanceDate" type="date" required><label for="maintenanceNote">维护内容</label><input id="maintenanceNote" maxlength="120" required placeholder="例：更换电池并进行安全检查"><button class="secondary-button" type="submit">发布维护安排</button></form><div id="maintenanceList" class="compact-record-list"></div></section>
             <section><h4>发布项目公告</h4><form id="noticeForm" class="workflow-form compact-form"><label for="noticeCategory">公告类型</label><select id="noticeCategory"><option>设备维护</option><option>设备故障</option><option>使用提醒</option><option>项目更新</option></select><label for="noticeTitle">标题</label><input id="noticeTitle" maxlength="60" required placeholder="写清楚对使用者的影响"><label for="noticeBody">公告内容</label><textarea id="noticeBody" rows="3" maxlength="240" required placeholder="说明涉及设备、时间和处理进度"></textarea><button class="secondary-button" type="submit">发布公告</button></form><div id="adminNoticeList" class="compact-record-list"></div></section>
           </div>
-          <section class="service-analytics"><div><span class="section-index">LOCAL SERVICE ANALYTICS</span><h4>服务运行概览</h4></div><div id="serviceMetrics" class="service-metrics"></div></section>
+          
         </section>
-        <section class="service-card notice-board" aria-labelledby="noticeBoardTitle"><div class="service-card-heading"><div><span class="section-index">BULLETIN</span><h3 id="noticeBoardTitle">设备公告与维护日历</h3></div><span class="workflow-helper">云端更新</span></div><div id="publicNoticeList" class="notice-board-list"><p class="workflow-empty">暂无公告。</p></div><div class="public-maintenance"><h4>近期维护</h4><div id="publicMaintenanceList" class="notice-board-list"><p class="workflow-empty">暂无维护安排。</p></div></div></section>
+        <section class="service-card notice-board" aria-labelledby="noticeBoardTitle"><div class="service-card-heading"><div><h3 id="noticeBoardTitle">设备公告与维护日历</h3></div></div><div id="publicNoticeList" class="notice-board-list"><p class="workflow-empty">暂无公告。</p></div><div class="public-maintenance"><h4>近期维护</h4><div id="publicMaintenanceList" class="notice-board-list"><p class="workflow-empty">暂无维护安排。</p></div></div></section>
       </section>
 
       <section class="info-section guide-section" id="guide" aria-labelledby="guideTitle">
-        <div class="info-heading"><div><span class="section-index">USER GUIDE</span><h2 id="guideTitle">使用说明</h2><p>按“找设备—看日期—提交预约—确认结果”的顺序完成借用。</p></div><span class="info-index">01—05</span></div>
+        <div class="info-heading"><div><h2 id="guideTitle">使用说明</h2><p>按“找设备—看日期—提交预约—确认结果”的顺序完成借用。</p></div></div>
         <div class="guide-steps">
-          <article class="guide-step"><span>01</span><div><h3>登录并查找设备</h3><p>使用已验证邮箱登录工作台，在“设备一览”按名称或编号搜索。点击“设备详情”查看管理员已登记的编号、类别、说明和状态。</p></div></article>
-          <article class="guide-step"><span>02</span><div><h3>查看日期登记</h3><p>选中设备后，在日历选择日期。日历标记表示云端预约；无预约记录不代表设备已完成故障检查。</p></div></article>
-          <article class="guide-step"><span>03</span><div><h3>核对时段与设备状态</h3><p>查看登记时段、预计时长和设备状态。只展示设备档案中实际登记的字段；提交预约前应向管理员确认可借时间及设备状况。</p></div></article>
-          <article class="guide-step"><span>04</span><div><h3>提交预约并跟进进度</h3><p>选择日期后填写时段和用途。数据库负责检查日期和时段冲突，“我的预约”还会显示云端时段、处理状态和预约记录；两类信息会分别标明来源。</p></div></article>
+          <article class="guide-step"><span>01</span><div><h3>登录并查找设备</h3><p>在设备一览按名称或编号搜索，查看设备详情及使用记录。</p></div></article>
+          <article class="guide-step"><span>02</span><div><h3>查看日期登记</h3><p>选中设备后，在日历选择日期，查看已有登记与暂无预约的设备。</p></div></article>
+          <article class="guide-step"><span>03</span><div><h3>核对设备状态</h3><p>预约前确认设备开放状态，使用前检查设备安全。</p></div></article>
+          <article class="guide-step"><span>04</span><div><h3>提交预约并跟进进度</h3><p>选择未来日期或当天日期，每次最多五天。提交后查看登记结果。</p></div></article>
           <article class="guide-step"><span>05</span><div><h3>处理交接与使用协调</h3><p>在“预约与设备服务”提交报修或候补登记。预约时允许其他用户联系后，可在私有会话里协商；预约变更仍由预约者提交。</p></div></article>
         </div>
-        <details class="guide-faq"><summary>网页打不开或显示离线时怎么处理？</summary><p>检查 Supabase 项目 URL、publishable key、数据库 migration 和认证回调地址。正式站点使用 HTTPS；本地调试时可用 Python 静态服务器打开页面。</p></details>
+        <details class="guide-faq"><summary>网页打不开或显示离线时怎么处理？</summary><p>请确认设备登记服务已启动，随后刷新页面。离线时可查看已保存的记录，无法提交预约。</p></details>
       </section>
 
       <section class="info-section notices-section" id="notices" aria-labelledby="noticesTitle">
-        <div class="info-heading"><div><span class="section-index">SITE UPDATES</span><h2 id="noticesTitle">项目公告</h2><p>记录本项目功能调整、设备状态信息和使用提醒。</p></div><span class="info-index">UPDATES</span></div>
-        <div class="notice-grid" id="noticeGrid"><p class="workflow-empty">登录后查看管理员发布的项目公告。</p></div>
+        <div class="info-heading"><div><h2 id="noticesTitle">项目公告</h2></div></div>
+        <div class="notice-grid" id="noticeGrid"><p class="workflow-empty">暂无公告。</p></div>
       </section>
 
-      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote">数据由预约云端提供</span><a href="#home">回到首页 ↑</a></footer>
+      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><a href="#home">回到首页 ↑</a></footer>
     </main>
   </div>
 
   <dialog class="booking-dialog" id="bookingDialog" aria-labelledby="bookingTitle">
     <form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭">×</button></form>
-    <span class="section-index">REQUEST / RESERVATION</span><h2 id="bookingTitle">提交设备预约</h2>
-    <p class="dialog-intro">选择设备与使用日期。系统将通过课程模拟服务端登记，并检查日期冲突。</p>
+    <h2 id="bookingTitle">提交设备预约</h2>
+    <p class="dialog-intro">按日期登记，每次最多选择 5 天。</p>
     <form id="bookingForm">
       <label class="field-label" for="bookingDevice">预约设备</label><select id="bookingDevice" required></select>
       <label class="field-label" for="bookingDatePicker">预约日期 <span>最多 5 天</span></label>
       <div class="date-picker-row"><input id="bookingDatePicker" type="date" /><button class="secondary-button" type="button" id="addBookingDate">添加日期</button></div>
       <div class="selected-dates" id="selectedDates"></div>
-      <div class="course-api-notice"><strong>按日期登记</strong><span>课程模拟服务端 v0.1 仅支持设备与使用日期登记，不提供小时级时段、用途或预约者身份字段。提交结果以服务端返回为准。</span></div>
+      
       <div id="slotSuggestions" class="slot-suggestions" aria-live="polite"></div>
       <p class="form-message" id="bookingMessage" role="status"></p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelBooking">取消</button><button type="submit" class="primary-button" id="submitBooking">提交预约</button></div>
@@ -278,16 +278,16 @@
 
   <dialog class="device-detail-dialog" id="deviceDetailDialog" aria-labelledby="deviceDetailTitle">
     <form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭设备详情">×</button></form>
-    <span class="section-index">DEVICE / DETAIL</span><h2 id="deviceDetailTitle">设备详情</h2>
-    <p class="dialog-intro" id="deviceDetailIntro">设备信息来自预约云端。</p>
+    <h2 id="deviceDetailTitle">设备详情</h2>
+    <p class="dialog-intro" id="deviceDetailIntro"></p>
     <div class="device-detail-grid" id="deviceDetailGrid"></div>
     <div class="detail-status-note" id="deviceDetailNote"></div>
-    <div class="dialog-actions"><button type="button" class="secondary-button" id="detailContactButton">联系登记人</button><button type="button" class="secondary-button" id="detailHistoryButton">查看登记历史</button><button type="button" class="primary-button" id="detailReserveButton">预约这件设备</button></div>
+    <div class="dialog-actions"><button type="button" class="secondary-button" id="detailContactButton">预约协调</button><button type="button" class="secondary-button" id="detailHistoryButton">查看登记历史</button><button type="button" class="primary-button" id="detailReserveButton">预约这件设备</button></div>
   </dialog>
   <dialog class="device-detail-dialog contact-dialog" id="contactDialog" aria-labelledby="contactTitle">
     <form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭沟通说明">×</button></form>
-    <span class="section-index">CONTACT / COORDINATION</span><h2 id="contactTitle">沟通与使用协调</h2>
-    <p class="dialog-intro" id="contactStatusText">仅显示当前账号参与的预约沟通。消息由云端保存，并按会话成员授权。</p>
+    <h2 id="contactTitle">沟通与使用协调</h2>
+    <p class="dialog-intro" id="contactStatusText"></p>
     <div class="chat-panel" aria-label="预约沟通窗口">
       <div class="chat-thread" id="chatThread" aria-live="polite"><p class="chat-empty">选择一条预约沟通后查看消息。</p></div>
       <form class="chat-composer" id="chatForm"><label class="sr-only" for="chatMessage">消息内容</label><textarea id="chatMessage" rows="2" maxlength="1000" placeholder="写下消息…" required></textarea><button type="submit" class="primary-button">发送</button></form>
@@ -298,3 +298,4 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
+

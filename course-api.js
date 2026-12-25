@@ -34,6 +34,7 @@
   }
   function dateKey(value) {
     const raw=String(value||"");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
     const dotnet=raw.match(/\/Date\((-?\d+)([+-]\d{4})?\)\//);
     let date;
     if(dotnet) {
@@ -69,7 +70,7 @@
     } finally { clearTimeout(timer); }
   }
   async function allDevices() {
-    if (cache.has("devices")) return cache.get("devices");
+    // Always revalidate the device directory so cached data never implies connectivity.
     try {
       const rows = [];
       for (let page=1; page<=50; page++) {
@@ -124,9 +125,11 @@
       } catch(error) {
         const saved=getStored(dailyKey);
         if(!Array.isArray(saved)) throw error;
-        records.push(...saved); staleMode=true;
+        records.length=0; records.push(...saved); staleMode=true;
       }
+      const dailyStale=staleMode;
       const devices=await allDevices();
+      staleMode=staleMode||dailyStale;
       const byNo=new Map(devices.map(d=>[String(d.No),d]));
       const booked=new Set(records.map(r=>String(r.No)));
       let items=status==="idle"
@@ -137,19 +140,23 @@
     },
     async getDeviceHistory(id,{page=1,pageSize=5}={}) {
       const rows=await this.getRecordsByNo(id,"2000-01-01","2100-12-31");
-      const devices=await allDevices(); const device=devices.find(d=>String(d.No)===String(id))||{};
-      const mapped=rows.map(r=>({...r,...device,UseDate:dateKey(r.UseDate),registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"按自然日登记",purpose:"—",startTime:"按自然日登记",endTime:"",duration:"接口未提供",statusText:"已登记",userName:"接口未提供"})).sort((a,b)=>String(b.UseDate).localeCompare(String(a.UseDate)));
+      const historyStale=staleMode;
+      const devices=await allDevices(); staleMode=staleMode||historyStale; const device=devices.find(d=>String(d.No)===String(id))||{};
+      const mapped=rows.map(r=>({...r,...device,UseDate:dateKey(r.UseDate),registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"按自然日登记",purpose:"—",startTime:"按自然日登记",endTime:"",duration:"接口未提供",statusText:"已登记",userName:"接口未提供"})).sort((a,b)=>(parseDotNetDate(b.RegTime)?.getTime()||0)-(parseDotNetDate(a.RegTime)?.getTime()||0) || String(b.UseDate).localeCompare(String(a.UseDate)));
       const offset=(page-1)*pageSize;
       return {data:{items:mapped.slice(offset,offset+pageSize),total:mapped.length},stale:staleMode};
     },
     async registerDevice({deviceId,dates}) {
       const ordered=[...new Set(dates)].sort();
-      if (!ordered.length) throw new Error("请至少选择一个使用日期。");
+      if (!ordered.length || ordered.length > 5 || ordered.length !== dates.length) throw new Error("请选择 1 至 5 个不重复的日期。");
+      const day = dateKey(new Date());
+      if (ordered.some(d => !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < day || new Date(d+"T00:00:00").toString() === "Invalid Date" || dateKey(new Date(d+"T00:00:00")) !== d)) throw new Error("预约日期已过期或无效。");
       const result=await request("regDevice",{No:deviceId,UseDates:ordered.join(",")});
       if (result === false || result === "false") throw new Error("课程模拟服务端未能完成登记，请检查设备编号和日期。");
       if (Array.isArray(result)&&result.length) {
         const conflicts=result.map(dateKey).filter(Boolean);
-        if(conflicts.length) throw new Error("以下日期已被占用："+conflicts.join("、")+"。请移除冲突日期后重新提交。");
+        if(conflicts.length) { const error = new Error("以下日期已被占用："+conflicts.join("、")+"。请移除冲突日期后重新提交。"); error.conflicts=conflicts; throw error; }
+        throw new Error("登记结果无法确认，请先查看登记记录。");
       }
       cache.clear(); clearStored(); staleMode=false;
       return {data:{items:[],message:"课程模拟服务端已处理登记请求。"},stale:false};
