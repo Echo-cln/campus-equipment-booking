@@ -226,7 +226,7 @@
     $$("[data-history]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
       const device = state.allDevices.find((item) => deviceId(item) === button.dataset.history);
-      if (device) loadHistory(device);
+      if (device) { navigate("home"); loadHistory(device); }
     }));
     $$('[data-detail]').forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -814,7 +814,7 @@
     document.body.dataset.adminAccess = state.role === "admin" && state.identity?.id ? "true" : "false";
     $(".workspace").hidden = !["home","devices"].includes(route);
     $("#adminPanel").hidden = !state.adminView;
-    $("#adminNavLink").hidden = false;
+    $("#adminNavLink").hidden = !state.adminView; $("#topAdminLogin").hidden = state.role === "admin"; $(".role-label").textContent = state.adminView ? "当前：管理员" : "当前：用户";
     $("#userViewButton").setAttribute("aria-pressed", String(!state.adminView));
     $("#adminViewButton").setAttribute("aria-pressed", String(state.adminView));
     $$(".nav-link").forEach(link=>link.classList.toggle("active",link.getAttribute("href")==="#"+route));
@@ -899,7 +899,7 @@
     $("#detailContactButton").addEventListener("click", () => { $("#deviceDetailDialog").close(); navigate("serviceDesk"); $("#openCoordinationList").scrollIntoView({block:"center"}); });
     $("#detailHistoryButton").addEventListener("click", () => {
       const device = state.detailDevice;
-      if (device) { $("#deviceDetailDialog").close(); loadHistory(device); }
+      if (device) { $("#deviceDetailDialog").close(); navigate("home"); loadHistory(device); }
     });
     $("#detailReserveButton").addEventListener("click", async () => {
       if (!state.detailDevice) return;
@@ -915,7 +915,7 @@
     $("#adminViewButton").addEventListener("click",()=>navigate("adminPanel"));
     $("#deviceCategory").addEventListener("change",e=>{state.category=e.target.value||"全部";state.page=1;renderDevices();});
     $("#deviceSort").addEventListener("change",e=>{state.sort=e.target.value;state.page=1;renderDevices();});
-    $("#adminLoginEntry").addEventListener("click",()=>{window.AuthService?.setMode("login");$("#loginTitle").textContent="管理员登录";$("#loginAccount").focus();});
+    const openAdminLogin = () => { showLogin(); window.AuthService?.setMode("login"); $("#loginTitle").textContent="管理员登录"; $("#loginAccount").focus(); }; $("#adminLoginEntry").addEventListener("click",openAdminLogin); $("#topAdminLogin").addEventListener("click",openAdminLogin); $("#adminAccountButton").addEventListener("click",e=>{e.stopPropagation();openAdminLogin();});
     $("#contactDialog").addEventListener("close",()=>{clearInterval(openContactDialog.refreshTimer);clearInterval(window.chatRefreshTimer);});
     $("#prevPage").addEventListener("click", () => { if (state.page > 1) { state.page--; renderDevices(); } });
     $("#nextPage").addEventListener("click", () => { if (state.page * pageSize < filteredDevices().length) { state.page++; renderDevices(); } });
@@ -1067,6 +1067,6 @@
     if (!state.selectedDeviceId && document.body.classList.contains("is-authenticated")) renderCalendar();
     setInterval(async()=>{ if (!document.body.classList.contains("is-authenticated")) return; const wasOffline=state.stale || !window.Service.online; try { const result=await window.Service.checkHealth(); if (result.stale) { updateConnection(result); return; } if(wasOffline) await loadDevices(); } catch { showError("连接中断"); } },15000);
   }
-  start();
+  start().catch(error => { console.error("Application startup failed", error); notify("页面初始化失败，请刷新重试"); });
 })();
 
