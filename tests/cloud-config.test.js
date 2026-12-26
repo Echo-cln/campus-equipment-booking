@@ -85,3 +85,8 @@ console.log("Local service dependency checks passed.");
   assert.equal(JSON.parse(data.get(key)).reservations.length,11);
   console.log("Local account history and coordination seed checks passed.");
 })().catch(err => { console.error(err); process.exitCode = 1; });
+
+assert(app.includes('state.route === "devices"') && app.includes('$("#devicePagination").hidden = fullCatalog'), "complete catalog is independent of home pagination");
+assert(html.includes('id="quickAccounts"') && read("auth-service.js").includes('$("#loginForm").requestSubmit()'), "local test login cards submit the regular login form");
+assert(read("dev-server.py").includes('if "--demo-accounts" in sys.argv:') && read("dev-server.py").includes('DEMO_ACCOUNTS is None or not self.local_request()'), "temporary credentials require explicit local test mode");
+console.log("Full catalog and local quick-login checks passed.");
