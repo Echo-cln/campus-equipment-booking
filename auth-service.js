@@ -40,14 +40,23 @@
   }
   function dispatch(user){document.dispatchEvent(new CustomEvent("auth:session",{detail:user}));}
   function seed(devices){
-    const db=read();if(db.seeded||!devices.length)return;
+    const db=read();if(!devices.length||(db.seeded&&db.coordinationSeeded))return;
     const now=new Date(), day=now.getDate();
     const purposes=[["课程模型打印","结构件尺寸验证","课程方案展示"],["算法实验计算","项目数据分析","实验报告整理"],["影像采集","作品画面校验","项目素材整理"]];
-    for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+    if(!db.seeded)for(let i=0;i<3;i++)for(let j=0;j<3;j++){
       const d=devices[(i*3+j)%devices.length];
       const date=new Date(now.getFullYear(),now.getMonth(),Math.max(1,day-1-i*3-j),9+j,0,0);
       const end=new Date(date.getTime()+3600000);
       db.reservations.push({id:"seed-"+i+"-"+j,owner_id:"u"+(i+1),device_no:String(d.No),starts_at:date.toISOString(),ends_at:end.toISOString(),purpose:purposes[i][j],status:"completed",allow_coordination:false,created_at:date.toISOString()});
+    }
+    // Add upcoming local account reservations once, including on existing installations.
+    if(!db.coordinationSeeded){
+      for(let i=0;i<2;i++){
+        const d=devices[i%devices.length],start=new Date(now.getFullYear(),now.getMonth(),day+i+1,10+i*4,0,0);
+        const end=new Date(start.getTime()+2*3600000);
+        db.reservations.push({id:"coordination-"+i,owner_id:"u"+(i+1),device_no:String(d.No),starts_at:start.toISOString(),ends_at:end.toISOString(),purpose:["课程模型制作，可协商调整使用时段","项目实验，欢迎提前协调设备使用"][i],status:"confirmed",allow_coordination:true,created_at:now.toISOString()});
+      }
+      db.coordinationSeeded=true;
     }
     db.seeded=true;write(db);
   }
@@ -65,7 +74,7 @@
     if(!identity)throw new Error("请先登录账号。");
     const db=read(),method=options.method||"GET",body=options.body||{},q=options.query||{};
     const admin=identity.role==="admin";
-    if(path==="rpc/reservation_slots")return db.reservations.filter(r=>["confirmed","pending"].includes(r.status)).map(r=>({...r,is_mine:r.owner_id===identity.id,owner_name:allAccounts(db).find(a=>a.id===r.owner_id)?.displayName}));
+    if(path==="rpc/reservation_slots")return db.reservations.filter(r=>["confirmed","pending"].includes(r.status)&&(!body.p_from||r.ends_at>=body.p_from)&&(!body.p_to||r.starts_at<=body.p_to)).map(r=>({...r,reservation_id:r.id,is_mine:r.owner_id===identity.id,owner_name:allAccounts(db).find(a=>a.id===r.owner_id)?.displayName}));
     if(path==="rpc/start_reservation_conversation")return {id:body.target_reservation,conversation_id:body.target_reservation};
     if(!["reservations","issues","waitlist","maintenance_windows","announcements","equipment","messages"].includes(path))throw new Error("不支持的记录类型。");
     let rows=db[path];
