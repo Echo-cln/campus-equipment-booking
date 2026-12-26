@@ -111,7 +111,7 @@
     document.body.classList.add("is-authenticated");
     $("#loginScreen").hidden = true;
     $("#identityChip").textContent = (identity.displayName || identity.email) + (state.role === "admin" ? " · 管理员" : "");
-    $("#logoutButton").textContent = "退出登录";
+    $("#logoutButton").textContent = "切换账号";
     setStatus("连接中", "", "正在连接");
     setRoleView();
     window.CloudWorkflow?.setContext(identity);
@@ -123,7 +123,7 @@
     if (state.identity?.id) await window.AuthService?.signOut();
     window.CloudWorkflow?.setContext(null);
     window.AuthService?.setMode("login");
-    $("#loginTitle").textContent = state.adminView ? "管理员登录" : "账号登录";
+    $("#loginTitle").textContent = "账号登录";
     clearLoadedServiceData();
     window.Service = window.CloudService;
     state.role = "user";
@@ -132,6 +132,10 @@
     showLogin();
   }
   function notify(message) {
+    const dialog=document.querySelector("dialog[open]");
+    if(dialog?.id==="bookingDialog"){
+      const note=$("#bookingMessage");note.textContent=message;note.classList.remove("success");return;
+    }
     const toast = $("#toast");
     toast.textContent = message;
     toast.classList.add("show");
@@ -542,7 +546,7 @@
     if ($("#deviceDetailDialog").open) $("#deviceDetailDialog").close();
     $("#contactDialog").showModal();
     try {
-      if (!reservationId) throw new Error("这条旧登记没有预约平台会话，无法私信。请从云端预约记录发起沟通。");
+      if (!reservationId) throw new Error("这条旧登记没有预约平台会话，无法私信。请从账号预约记录发起沟通。");
       await window.AuthService.startChat(reservationId);
       $("#contactStatusText").textContent = "此对话仅对该预约的参与者开放。";
       clearInterval(openContactDialog.refreshTimer);
@@ -620,6 +624,7 @@
       });
       const payload = unwrap(result.data);
       const message = field(payload, ["message", "msg"], "预约成功。");
+      window.AuthService?.recordBooking(requestedDeviceId, requestedDates);
       saveReceipt(requestedDeviceId, requestedDevice ? deviceName(requestedDevice) : requestedDeviceId, requestedDates);
       $("#bookingMessage").textContent = "提交成功：" + (requestedDevice ? deviceName(requestedDevice) : requestedDeviceId) + "，" + requestedDates.join("、") + "。" + message;
       $("#bookingMessage").classList.add("success");
@@ -750,7 +755,7 @@
   function renderStatsChart(rows, range) {
     const node = $("#statsChart");
     if (!rows.length) {
-      node.innerHTML = '<p class="table-empty">' + (state.stale ? "缓存中没有该范围的设备登记记录" : "云端暂未返回统计数据") + "</p>";
+      node.innerHTML = '<p class="table-empty">' + (state.stale ? "缓存中没有该范围的设备登记记录" : "暂未取得统计数据") + "</p>";
       return;
     }
     const sorted = rows.slice().sort((a, b) => num(b.UseCount) - num(a.UseCount));
@@ -814,7 +819,7 @@
     document.body.dataset.adminAccess = state.role === "admin" && state.identity?.id ? "true" : "false";
     $(".workspace").hidden = !["home","devices"].includes(route);
     $("#adminPanel").hidden = !state.adminView;
-    $("#adminNavLink").hidden = !state.adminView; $("#topAdminLogin").hidden = state.role === "admin"; $(".role-label").textContent = state.adminView ? "当前：管理员" : "当前：用户";
+    $("#adminNavLink").hidden = false;
     $("#userViewButton").setAttribute("aria-pressed", String(!state.adminView));
     $("#adminViewButton").setAttribute("aria-pressed", String(state.adminView));
     $$(".nav-link").forEach(link=>link.classList.toggle("active",link.getAttribute("href")==="#"+route));
@@ -912,10 +917,16 @@
     $("#closeContactDialog").addEventListener("click", () => $("#contactDialog").close());
     $$('a[href^="#"]').filter(a=>["#home","#devices","#serviceDesk","#guide","#notices","#adminPanel"].includes(a.getAttribute("href"))).forEach(link=>link.addEventListener("click",event=>{event.preventDefault();navigate(link.getAttribute("href").slice(1));}));
     $("#userViewButton").addEventListener("click",()=>navigate("home"));
-    $("#adminViewButton").addEventListener("click",()=>navigate("adminPanel"));
+    $("#adminViewButton").addEventListener("click",()=>{
+      if(state.role!=="admin" || !state.identity?.id){
+        window.AuthService.signOut();window.CloudWorkflow?.setContext(null);state.identity=null;state.role="user";state.adminView=false;window.AuthService.setMode("login");showLogin();
+        $("#loginError").textContent="请使用管理端账号登录。";$("#loginAccount").focus();return;
+      }
+      navigate("adminPanel");
+    });
     $("#deviceCategory").addEventListener("change",e=>{state.category=e.target.value||"全部";state.page=1;renderDevices();});
     $("#deviceSort").addEventListener("change",e=>{state.sort=e.target.value;state.page=1;renderDevices();});
-    const openAdminLogin = () => { showLogin(); window.AuthService?.setMode("login"); $("#loginTitle").textContent="管理员登录"; $("#loginAccount").focus(); }; $("#adminLoginEntry").addEventListener("click",openAdminLogin); $("#topAdminLogin").addEventListener("click",openAdminLogin); $("#adminAccountButton").addEventListener("click",e=>{e.stopPropagation();openAdminLogin();});
+
     $("#contactDialog").addEventListener("close",()=>{clearInterval(openContactDialog.refreshTimer);clearInterval(window.chatRefreshTimer);});
     $("#prevPage").addEventListener("click", () => { if (state.page > 1) { state.page--; renderDevices(); } });
     $("#nextPage").addEventListener("click", () => { if (state.page * pageSize < filteredDevices().length) { state.page++; renderDevices(); } });
