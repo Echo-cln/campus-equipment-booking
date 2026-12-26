@@ -51,7 +51,11 @@
 
 ## 检查
 
-运行 `node tests/course-behavior.test.js` 和 `node tests/cloud-config.test.js`。浏览器回归脚本需要 Playwright 和 Chromium，使用受控接口夹具。
+运行以下测试（不使用老师真实数据）。
+- `node tests/course-behavior.test.js`：日历日期范围、登记历史/单日记录分页、设备编号、累计及区间统计、1–5 日预约、重复/过期/冲突、离线缓存与重连。
+- `node tests/cloud-config.test.js`：接口配置、布局结构、本机角色与账号记录。
+- `py tests/local-integration.test.py`：本机 HTTP 代理、五个临时测试账号及断线响应。运行前关闭实际 12345、5500 服务，测试使用独立模拟数据。
+- `py tests/product-browser.test.py`：浏览器回归，需 Playwright 与可执行 Chromium；通过 `CHROMIUM_PATH` 指向浏览器。
 
 
 ## 教师评分项与验收清单
