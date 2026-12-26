@@ -155,6 +155,7 @@
     state.stale = true;
     setStatus("离线 · 只读", "offline", "暂时无法连接");
     $("#reserveButton").disabled = true;
+    $$("[data-row-book]").forEach(button=>button.disabled=true);
     $("#bookingHint").textContent = "连接中断，暂不能预约。";
   }
   function updateConnection(result) {
@@ -166,6 +167,7 @@
       setStatus("已连接", "online", "登记服务正常");
     }
     $("#reserveButton").disabled = state.stale || !window.Service.online || !state.selectedDeviceId || !state.selectedDate || state.selectedDate < dateKey(new Date());
+    $$("[data-row-book]").forEach(button=>button.disabled=state.stale||!window.Service.online);
     $("#bookingHint").textContent = state.stale
       ? "连接中断，暂不能预约"
       : (!state.selectedDeviceId || !state.selectedDate ? "请选择设备和日期" : state.selectedDate < dateKey(new Date()) ? "该日期已过期，无法预约" : "");
@@ -477,9 +479,10 @@
     tbody.innerHTML = entries.map((record) => {
       const row = recordFields(record);
       const useDate = String(field(record, ["date", "useDate", "UseDate", "usageDate", "startDate"], state.selectedDate || "—")).slice(0, 10);
-      const condition = deviceCondition(record);
+      const catalogDevice=state.allDevices.find(d=>deviceId(d)===row.id);
+      const condition = deviceCondition(catalogDevice || record);
       const status = mode === "idle"
-        ? (condition.unavailable ? condition.label : (condition.label || "可预约"))
+        ? (condition.unavailable ? condition.label : "暂无预约")
         : (row.status || "已登记");
       const statusClass = condition.unavailable ? "unavailable" : (mode === "idle" ? "idle" : "");
       let group = "";
@@ -487,14 +490,15 @@
         previousRegistration = row.registration;
         group = '<tr class="history-group"><td colspan="6">登记时间 · ' + escapeHtml(row.registration) + "</td></tr>";
       }
-      const contact = mode === "idle" && !condition.unavailable && useDate >= dateKey(new Date())
+      const contact = mode === "idle" && !state.stale && window.Service.online && !condition.unavailable && useDate >= dateKey(new Date())
         ? '<button type="button" class="table-contact" data-row-book="'+escapeHtml(row.id)+'">预约</button>' : '—';
       return group + '<tr><td class="usage-device-cell"><strong>'+escapeHtml(useDate)+'</strong><span class="usage-device-name">'+escapeHtml(row.device)+' · '+escapeHtml(row.id)+'</span></td><td>'+escapeHtml(displayField(row.time, "按自然日登记"))+'</td><td>'+escapeHtml(displayField(row.duration, "接口未提供"))+'</td><td>'+escapeHtml(displayField(row.user, "接口未提供"))+'</td><td><span class="table-status '+statusClass+'">'+escapeHtml(status)+'</span></td><td>'+contact+'</td></tr>';
     }).join("");
-    $$("[data-row-book]").forEach((button) => button.addEventListener("click", () => { state.selectedDeviceId=button.dataset.rowBook; openBooking(); }));
+    $$("[data-row-book]").forEach((button) => button.addEventListener("click", () => { openBooking(button.dataset.rowBook); }));
   }
   async function loadDailyUsage() {
     if (!state.selectedDate) { renderUsage([], "used"); return; }
+    $("#usageDate").textContent=prettyDate(state.selectedDate);
     const requestId=state.usageRequestId=(state.usageRequestId||0)+1;
     try {
       const result = await window.Service.getDailyUsage({
@@ -522,6 +526,7 @@
     const requestId=state.usageRequestId=(state.usageRequestId||0)+1;
     state.usagePage = Math.max(1, state.usagePage);
     state.selectedDeviceId = deviceId(device);
+    renderDevices();
     if (state.calendarDeviceId !== state.selectedDeviceId) await loadCalendar();
     $("#selectedDeviceLabel").textContent = deviceName(device) + " · " + deviceCode(device);
     $("#usageDate").textContent = "按登记时间排列";
@@ -584,12 +589,13 @@
     } catch (error) { $("#chatThread").innerHTML = '<p class="chat-empty">' + escapeHtml(error.message) + '</p>'; }
   }
 
-  function populateBookingDevices() {
+  function populateBookingDevices(preferredId=state.selectedDeviceId) {
     const select = $("#bookingDevice");
     if (!select) return;
+    if($("#bookingDialog").open) return;
     select.innerHTML = state.allDevices.map((device) => '<option value="' + escapeHtml(deviceId(device)) + '">' +
       escapeHtml(deviceName(device) + " · " + deviceCode(device)) + "</option>").join("");
-    if (state.selectedDeviceId) select.value = state.selectedDeviceId;
+    if (preferredId) select.value = preferredId;
   }
   function renderBookingDates() {
     $("#bookingDateCount").textContent=state.bookingDates.length+" / 5 天";
@@ -600,18 +606,19 @@
       renderBookingDates();
     }));
   }
-  async function openBooking() {
+  async function openBooking(preferredId) {
+    const targetId=typeof preferredId==="string"?preferredId:state.selectedDeviceId;
     if ($("#bookingDialog").open)return;
     if (!window.Service.online || state.stale) { notify("连接中断，不能提交预约"); return; }
-    if (!state.selectedDeviceId || !state.selectedDate) { notify("请先选择设备和日期"); return; }
-    const selected = state.allDevices.find((device) => deviceId(device) === state.selectedDeviceId);
+    if (!targetId || !state.selectedDate) { notify("请先选择设备和日期"); return; }
+    const selected = state.allDevices.find((device) => deviceId(device) === targetId);
     if (selected && deviceCondition(selected).unavailable) { notify("该设备在管理员已将此设备标记为故障或停用，暂不能预约"); return; }
 
     if (state.selectedDate < dateKey(new Date())) { notify("该日期已过期，无法预约"); return; }
     state.bookingConflicts = [];
     state.bookingDates = [state.selectedDate];
     $("#bookingDatePicker").min = dateKey(new Date());
-    populateBookingDevices();
+    populateBookingDevices(targetId);
     renderBookingDates();
     $("#bookingDatePicker").value = state.selectedDate;
     $("#slotSuggestions").innerHTML = "";
@@ -627,9 +634,12 @@
       const allowed=new Set(listFrom(result.data).map(String));
       if(!allowed.size){$("#bookingMessage").textContent="当前没有可预约设备。";return;}
       const select=$("#bookingDevice");
-      for(const option of select.options)option.disabled=!allowed.has(option.value);
-      if(!allowed.has(select.value)){select.value=Array.from(select.options).find(o=>!o.disabled)?.value||"";}
-      state.selectedDeviceId=select.value;document.dispatchEvent(new Event("select:sync"));
+      for(const option of select.options){
+        const device=state.allDevices.find(d=>deviceId(d)===option.value);
+        option.disabled=!allowed.has(option.value)||(device&&deviceCondition(device).unavailable);
+      }
+      if(!select.value||select.selectedOptions[0]?.disabled){select.value=Array.from(select.options).find(o=>!o.disabled)?.value||"";}
+      document.dispatchEvent(new Event("select:sync"));
       if(!select.value){$("#bookingMessage").textContent="当前没有可预约设备。";return;}
       submit.disabled=false;
     }catch(error){
@@ -647,7 +657,7 @@
   async function submitBooking(event) {
     event.preventDefault();
     if ($("#submitBooking").disabled)return;
-    if (!state.bookingDates.length || !state.selectedDeviceId) {
+    if (!state.bookingDates.length || !$("#bookingDevice").value) {
       $("#bookingMessage").textContent = "请选择设备和至少一个日期。";
       return;
     }
@@ -968,11 +978,9 @@
     });
     $("#detailReserveButton").addEventListener("click", async () => {
       if (!state.detailDevice) return;
-      state.selectedDeviceId = deviceId(state.detailDevice);
-      $("#selectedDeviceLabel").textContent = deviceName(state.detailDevice) + " · " + deviceCode(state.detailDevice);
+      const id=deviceId(state.detailDevice);
       $("#deviceDetailDialog").close();
-      await loadCalendar();
-      openBooking();
+      openBooking(id);
     });
     $("#closeContactDialog").addEventListener("click", () => $("#contactDialog").close());
     $$('a[href^="#"]').filter(a=>["#home","#devices","#serviceDesk","#guide","#notices","#adminPanel","#adminServices"].includes(a.getAttribute("href"))).forEach(link=>link.addEventListener("click",event=>{event.preventDefault();navigate(link.getAttribute("href").slice(1));}));
@@ -1083,7 +1091,7 @@
     $("#bookingForm").addEventListener("submit", submitBooking);
     $("#cancelBooking").addEventListener("click", () => $("#bookingDialog").close());
     $("#bookingDialog").addEventListener("close", () => { state.bookingMode = false; renderCalendar(); });
-    $("#bookingDevice").addEventListener("change", (event) => { state.selectedDeviceId = event.target.value;state.bookingConflicts=[];renderBookingDates();$("#bookingMessage").textContent=""; });
+    $("#bookingDevice").addEventListener("change", (event) => { state.bookingConflicts=[];renderBookingDates();$("#bookingMessage").textContent=""; });
     $("#addBookingDate").addEventListener("click", () => {
       const date = $("#bookingDatePicker").value;
       if (!date) { notify("先选择一个日期"); return; }
