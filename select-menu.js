@@ -2,13 +2,14 @@
 (function(){
   "use strict";
   let open=null;
+  const refreshers=new WeakMap();
   function close(focus=false){
     if(!open)return;
     const {button,popup}=open;popup.hidden=true;button.setAttribute("aria-expanded","false");
     open=null;if(focus)button.focus();
   }
   function enhance(select){
-    if(select.dataset.enhanced)return;
+    if(select.dataset.enhanced||select.hidden)return;
     select.dataset.enhanced="true";
     const wrap=document.createElement("span");wrap.className="select-control";
     select.before(wrap);wrap.append(select);
@@ -47,14 +48,24 @@
       }
       if(e.key==="Tab")close();
     });
+    refreshers.set(select,sync);
     select.addEventListener("change",sync);
-    new MutationObserver(sync).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","selected"]});
+    new MutationObserver(sync).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","selected","hidden"]});
     // Programmatic value changes are reflected whenever the control receives focus.
     button.addEventListener("focus",()=>{button.textContent=select.selectedOptions[0]?.textContent||"请选择";});
     sync();
   }
   document.addEventListener("DOMContentLoaded",()=>{
     document.querySelectorAll("select").forEach(enhance);
+    new MutationObserver(changes=>{
+      for(const change of changes)for(const node of change.addedNodes){
+        if(node.nodeType!==1)continue;
+        if(node.matches("select"))enhance(node);
+        node.querySelectorAll("select").forEach(enhance);
+      }
+      if(open&&!open.button.isConnected)close();
+    }).observe(document.body,{childList:true,subtree:true});
+    document.addEventListener("select:sync",()=>document.querySelectorAll("select[data-enhanced]").forEach(s=>refreshers.get(s)?.()));
     document.addEventListener("click",e=>{if(open&&!e.target.closest(".select-control"))close();});
     document.addEventListener("close",()=>close(),true);
   });
