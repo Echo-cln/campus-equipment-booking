@@ -2585,3 +2585,15 @@ body[data-admin-access="true"] #adminAccountButton,body[data-admin-access="false
  .topbar .main-nav{grid-row:3;grid-column:1;gap:16px}
  .topbar .server-status{font-size:11px}
 }
+
+body[data-page="serviceDesk"] #adminService{display:none!important}
+body[data-page="adminServices"] .hero,
+body[data-page="adminServices"] .guide-section,
+body[data-page="adminServices"] .notices-section,
+body[data-page="adminServices"] .service-user-grid,
+body[data-page="adminServices"] .coordination-board,
+body[data-page="adminServices"] .notice-board{display:none!important}
+body[data-page="adminServices"] .service-desk{display:block!important}
+body[data-page="adminServices"] .admin-service{margin-top:20px}
+.account-records{margin-top:24px}
+.account-records .workflow-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
