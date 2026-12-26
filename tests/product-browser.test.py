@@ -51,6 +51,8 @@ try:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/course-api/**",fixture)
         page.route("https://**/*",lambda route: route.abort())
+        # Login response is a fixture; the local authentication endpoint has separate tests.
+        page.route("**/local-auth/login",lambda route: route.fulfill(content_type="application/json",body=json.dumps({"id":"a1"})))
         page.goto("http://127.0.0.1:5500")
         expect(page.locator("#deviceCount")).to_have_text("8 件设备")
         expect(page.locator("#usageRows")).to_contain_text("D-01")
@@ -63,10 +65,14 @@ try:
         page.locator("#deviceSearch").fill("")
         expect(page.locator("#deviceCount")).to_have_text("8 件设备")
         page.locator("#adminViewButton").click()
+        expect(page.locator("#loginScreen")).to_be_visible()
+        page.locator("#loginAccount").fill("admin")
+        page.locator("#loginPassword").fill("fixture-only")
+        page.locator("#authSubmit").click()
         expect(page.locator("#adminPanel")).to_be_visible()
         expect(page.locator("#selectedDeviceTotal")).to_have_text("8")
-        expect(page.locator("#adminAccountButton")).to_be_visible()
-        expect(page.locator("[data-equipment-status]").first).to_be_hidden()
+        expect(page.locator("#adminAccountButton")).to_have_count(0)
+        expect(page.locator("#adminAccountRecords .compact-record")).to_have_count(9)
         page.locator("#clearSelection").click()
         page.locator(".admin-device-row input").first.check()
         page.locator("#statsNext").click()
@@ -76,10 +82,11 @@ try:
         expect(page.locator("#adminPanel")).to_be_hidden()
         # Use date picker validation even if a past date is injected directly.
         page.locator("#reserveButton").click()
+        expect(page.locator("#submitBooking")).to_be_enabled()
         expect(page.locator("#bookingDatePicker")).to_have_attribute("min",today.isoformat())
         page.locator("#bookingDatePicker").fill(past)
         page.locator("#addBookingDate").click()
-        expect(page.locator("#toast")).to_contain_text("过期")
+        expect(page.locator("#bookingMessage")).to_contain_text("过期")
         assert not writes
         page.locator("#selectedDates button").first.click()
         page.locator("#bookingDatePicker").fill(future)
@@ -103,7 +110,9 @@ try:
         page.locator('a[href="#devices"]').click()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),"mobile overflow"
         # Load a verified cache, then simulate loss of service.
-        page.locator("#userViewButton").click()
+        page.locator("#logoutButton").click()
+        page.locator("#guestEntry").click()
+        expect(page.locator("#deviceCount")).to_have_text("8 件设备")
         offline=True
         page.reload()
         expect(page.locator("#serverStatus")).to_contain_text("离线",timeout=10000)
