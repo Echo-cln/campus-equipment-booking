@@ -13,6 +13,7 @@ USERS = [
     ("u2", "student2", "陈雨桐", "user"),
     ("u3", "student3", "周明轩", "user"),
     ("a1", "admin", "设备管理员", "admin"),
+    ("u4", "1801135991@qq.com", "校园用户", "user"),
 ]
 
 
@@ -23,6 +24,14 @@ def digest(password, salt):
 def initialize(reset=False):
     DIRECTORY.mkdir(mode=0o700, exist_ok=True)
     if ACCOUNTS.exists() and not reset:
+        rows = json.loads(ACCOUNTS.read_text(encoding="utf-8"))
+        if any(r["id"] == "u4" for r in rows):
+            return
+        password = secrets.token_urlsafe(15)
+        salt = secrets.token_hex(16)
+        rows.append({"id": "u4", "account": "1801135991@qq.com", "salt": salt, "hash": digest(password, salt)})
+        ACCOUNTS.write_text(json.dumps(rows), encoding="utf-8")
+        print("新增账号 1801135991@qq.com  " + password, flush=True)
         return
     rows = []
     credentials = []
