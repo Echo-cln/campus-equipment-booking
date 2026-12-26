@@ -51,3 +51,37 @@ assert(!/supabase/i.test(config), "configuration is offline/local only");
 assert(!/https?:\/\//.test(read("auth-service.js")), "account login uses same-origin local service");
 assert(!/fetch\(/.test(read("cloud-workflow.js")), "workflow has no direct network dependency");
 console.log("Local service dependency checks passed.");
+
+// Exercise the local account data, including upgrade from the previous seed.
+(async () => {
+  const vm = require("node:vm");
+  const data = new Map();
+  const context = {
+    window: {},
+    document: { addEventListener() {} },
+    localStorage: { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) },
+  };
+  vm.runInNewContext(read("auth-service.js"), context);
+  const service = context.window.AuthService;
+  const key = "wu-jin-qi-yong:local-workspace:v2";
+  const devices = Array.from({length: 3}, (_, i) => ({No: "D-0"+(i+1)}));
+  service.seed(devices);
+  service.seed(devices);
+  const rows = JSON.parse(data.get(key)).reservations;
+  assert.equal(rows.length,11);
+  assert.equal(rows.filter(r => r.status === "completed").length,9);
+  assert.equal(rows.filter(r => r.allow_coordination).length,2);
+  // Login state is local in this isolated fixture; no production account is used.
+  data.set(key+":session","u3");
+  service.init();
+  const slots = await service.rest("rpc/reservation_slots", {method:"POST",body:{p_from:new Date().toISOString(),p_to:new Date(Date.now()+14*86400000).toISOString()}});
+  assert.equal(slots.length,2);
+  assert(slots.every(r => r.reservation_id === r.id && !r.is_mine));
+  const old = JSON.parse(data.get(key));
+  delete old.coordinationSeeded;
+  old.reservations = old.reservations.filter(r => r.status==="completed");
+  data.set(key,JSON.stringify(old));
+  service.seed(devices);
+  assert.equal(JSON.parse(data.get(key)).reservations.length,11);
+  console.log("Local account history and coordination seed checks passed.");
+})().catch(err => { console.error(err); process.exitCode = 1; });
