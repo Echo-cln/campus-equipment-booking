@@ -55,7 +55,7 @@
     const db=read();
     for(const day of dates){
       const start=new Date(day+"T09:00:00"),end=new Date(day+"T17:00:00");
-      db.reservations.unshift({id:crypto.randomUUID(),owner_id:identity.id,device_no:no,starts_at:start.toISOString(),ends_at:end.toISOString(),purpose:"设备使用登记",status:"confirmed",allow_coordination:false,created_at:new Date().toISOString()});
+      db.reservations.unshift({id:crypto.randomUUID(),owner_id:identity.id,device_no:no,starts_at:start.toISOString(),ends_at:end.toISOString(),purpose:"按日使用登记",source:"course",status:"confirmed",allow_coordination:false,created_at:new Date().toISOString()});
     }
     write(db);
   }
