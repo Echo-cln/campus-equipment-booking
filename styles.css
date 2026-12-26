@@ -2671,3 +2671,15 @@ body[data-page="devices"] #devicePagination[hidden],#quickAccounts[hidden]{displ
 #bookingRule{margin:12px 0 0;font-size:.9rem}
 .calendar-day.has-maintenance{background:#f2e6d7;color:#8c613c}
 .calendar-maintenance-label{display:block;font-size:10px;line-height:1.1;color:inherit}
+.equipment-overview{margin:24px 0 32px}
+.equipment-management-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.equipment-management-card{background:#fcfaf5;border:1px solid #d8d0c1;border-radius:14px;padding:18px;min-width:0}
+.equipment-management-card header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.equipment-management-card header strong,.equipment-management-card header small{display:block}
+.equipment-management-card header strong{font-size:1.1rem}
+.equipment-management-card dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.equipment-management-card dt{color:#68766b;font-size:.8rem}
+.equipment-management-card dd{margin:4px 0;overflow-wrap:anywhere}
+.equipment-management-card details{border-top:1px solid #d8d0c1;padding-top:12px}
+.equipment-management-card summary{cursor:pointer}
+.equipment-time-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
