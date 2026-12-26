@@ -97,7 +97,9 @@
       try {
         const rows=await request("getRecordByNo",{no,start,end});
         if (!Array.isArray(rows)) throw new Error("getRecordByNo 未返回登记记录数组。");
-        writeStored(key,rows); staleMode=false; return rows;
+        // Keep the query boundaries explicit even if the service returns a wider set.
+        const scoped=rows.filter(r=>dateKey(r.UseDate)>=start&&dateKey(r.UseDate)<=end);
+        writeStored(key,scoped); staleMode=false; return scoped;
       } catch(error) {
         const saved=getStored(key);
         if(Array.isArray(saved)) { staleMode=true; return saved; }
