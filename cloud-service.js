@@ -27,8 +27,8 @@
     const metadata=await window.AuthService.rest("booking_metadata");
     const rows=result.data.items;
     result.data.items=rows.map(r=>{
-      const m=metadata.find(x=>x.device_no===String(r.No)&&x.date===String(r.UseDate)&&x.registration_raw===String(r.RegTime??""));
-      return m?{...r,timeRange:m.start_time+"—"+m.end_time,duration:m.duration_minutes+" 分钟",userName:m.owner_name}:r;
+      const m=metadata.find(x=>x.device_no===String(r.No)&&x.date===window.CourseApi.dateKey(r.UseDate)&&(x.registration_raw===String(r.RegTime??"")||!x.registration_raw));
+      return m?{...r,timeRange:m.start_time+"—"+m.end_time,startTime:m.start_time,endTime:m.end_time,duration:m.duration_minutes+" 分钟",userName:m.owner_name}:r;
     });return result;
   }
   const service={
