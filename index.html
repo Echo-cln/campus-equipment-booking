@@ -7,14 +7,14 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=20261226i" />
-  <script src="config.js?v=20261226i"></script>
-  <script src="course-api.js?v=20261226i" defer></script>
-  <script src="auth-service.js?v=20261226i" defer></script>
-  <script src="cloud-service.js?v=20261226i" defer></script>
-  <script src="cloud-workflow.js?v=20261226i" defer></script>
-  <script src="app.js?v=20261226i" defer></script>
-  <script src="select-menu.js?v=20261226i" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226j" />
+  <script src="config.js?v=20261226j"></script>
+  <script src="course-api.js?v=20261226j" defer></script>
+  <script src="auth-service.js?v=20261226j" defer></script>
+  <script src="cloud-service.js?v=20261226j" defer></script>
+  <script src="cloud-workflow.js?v=20261226j" defer></script>
+  <script src="app.js?v=20261226j" defer></script>
+  <script src="select-menu.js?v=20261226j" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -36,6 +36,10 @@
             <p class="login-error" id="loginError" role="status" aria-live="polite"></p>
             <button class="primary-button login-submit" id="authSubmit" type="submit">登录 <span>→</span></button>
           </form>
+          <section class="quick-accounts" id="quickAccounts" aria-labelledby="quickAccountsTitle" hidden>
+            <h2 id="quickAccountsTitle">课程测试账号</h2>
+            <div id="quickAccountList" class="quick-account-list"></div>
+          </section>
           <div class="auth-links" id="authLinks">
             
             
