@@ -1,248 +1,125 @@
-/* Supabase Auth + narrowly scoped PostgREST client. This browser may contain only
-   the project's publishable/anon key; row-level security protects all records. */
-(function () {
+/* Accounts and service records are stored in this browser for the offline course project.
+   The course WCF service remains responsible for device registrations. */
+(function(){
   "use strict";
-  const config = window.SITE_CONFIG || {};
-  const base = String(config.supabaseUrl || "").replace(/\/+$/, "");
-  const key = String(config.supabaseAnonKey || "");
-  const storageKey = "wu-jin-qi-yong:auth-session:v1";
-  const ready = Boolean(base && key);
-  let session = null;
-  let mode = "login";
-  let identity = null;
-  const $ = (selector) => document.querySelector(selector);
-  const parse = async (response) => {
-    const text = await response.text();
-    let body;
-    try { body = text ? JSON.parse(text) : {}; } catch { body = { message: text }; }
-    if (!response.ok) {
-      const error = new Error(body.msg || body.message || body.error_description || body.error || "请求失败（" + response.status + "）");
-      error.status = response.status;
-      error.code = body.code || body.error_code || "";
-      error.details = body.details || "";
-      throw error;
+  const key="wu-jin-qi-yong:local-workspace:v2", sessionKey=key+":session";
+  const accounts=[
+    {id:"u1",email:"student1",displayName:"林知远",role:"user"},
+    {id:"u2",email:"student2",displayName:"陈雨桐",role:"user"},
+    {id:"u3",email:"student3",displayName:"周明轩",role:"user"},
+    {id:"a1",email:"admin",displayName:"设备管理员",role:"admin"}
+  ];
+  let identity=null, mode="login";
+  const $=s=>document.querySelector(s);
+  const fresh=()=>({accounts:[],reservations:[],issues:[],waitlist:[],maintenance_windows:[],announcements:[],equipment:[],messages:[],seeded:false});
+  function read(){try{return {...fresh(),...JSON.parse(localStorage.getItem(key)||"{}")};}catch{return fresh();}}
+  function write(db){localStorage.setItem(key,JSON.stringify(db));}
+  function publicUser(a){if(!a)return null;const {password,...user}=a;return user;}
+  function allAccounts(db){return [...accounts,...db.accounts];}
+  function init(){try{identity=publicUser(allAccounts(read()).find(a=>a.id===localStorage.getItem(sessionKey)));}catch{}return identity;}
+  async function signIn(account,password){
+    const response=await fetch("/local-auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({account,password}),cache:"no-store"});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||"账号或密码错误。");
+    identity=publicUser(allAccounts(read()).find(a=>a.id===result.id));
+    if(!identity)throw new Error("账号资料不存在。");
+    localStorage.setItem(sessionKey,identity.id);return identity;
+  }
+  function signOut(){identity=null;localStorage.removeItem(sessionKey);}
+  function setMode(next){
+    mode=next==="signup"?"signup":"login";
+    const signup=mode==="signup";
+    for(const id of ["authDisplayName","authDisplayNameLabel","authRepeatPassword","authRepeatPasswordLabel"])$("#"+id).hidden=!signup;
+    $("#authDisplayName").required=signup;$("#authRepeatPassword").required=signup;
+    $("#authSubmit").textContent=signup?"创建账号":"登录";
+    $("#loginTitle").textContent=signup?"创建账号":"账号登录";
+    $("#authIntro").textContent=signup?"填写账号和密码，资料保存在当前浏览器。":"输入账号和密码，进入设备预约平台。";
+    $("#authLinks").hidden=signup;$("#authSecondaryLinks").hidden=!signup;
+    $("#loginError").textContent="";
+  }
+  function dispatch(user){document.dispatchEvent(new CustomEvent("auth:session",{detail:user}));}
+  function seed(devices){
+    const db=read();if(db.seeded||!devices.length)return;
+    const now=new Date(), day=now.getDate();
+    const purposes=[["课程模型打印","结构件尺寸验证","课程方案展示"],["算法实验计算","项目数据分析","实验报告整理"],["影像采集","作品画面校验","项目素材整理"]];
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+      const d=devices[(i*3+j)%devices.length];
+      const date=new Date(now.getFullYear(),now.getMonth(),Math.max(1,day-1-i*3-j),9+j,0,0);
+      const end=new Date(date.getTime()+3600000);
+      db.reservations.push({id:"seed-"+i+"-"+j,owner_id:"u"+(i+1),device_no:String(d.No),starts_at:date.toISOString(),ends_at:end.toISOString(),purpose:purposes[i][j],status:"completed",allow_coordination:false,created_at:date.toISOString()});
     }
-    return body;
-  };
-  const authHeaders = (token) => ({ apikey: key, "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) });
-  async function authRequest(path, body, token, method) {
-    const response = await fetch(base + "/auth/v1/" + path, { method: method || "POST", headers: authHeaders(token), body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" });
-    return parse(response);
+    db.seeded=true;write(db);
   }
-  function readSession() {
-    try { session = JSON.parse(localStorage.getItem(storageKey) || "null"); } catch { session = null; }
-    return session;
+  function recordBooking(no,dates){
+    if(!identity)return;
+    const db=read();
+    for(const day of dates){
+      const start=new Date(day+"T09:00:00"),end=new Date(day+"T17:00:00");
+      db.reservations.unshift({id:crypto.randomUUID(),owner_id:identity.id,device_no:no,starts_at:start.toISOString(),ends_at:end.toISOString(),purpose:"设备使用登记",status:"confirmed",allow_coordination:false,created_at:new Date().toISOString()});
+    }
+    write(db);
   }
-  function writeSession(value) {
-    session = value && value.access_token ? value : null;
-    try { if (session) localStorage.setItem(storageKey, JSON.stringify(session)); else localStorage.removeItem(storageKey); } catch { /* private browsing can disable storage */ }
-  }
-  async function refreshIfNeeded() {
-    if (!session) readSession();
-    if (!session) return null;
-    if (Number(session.expires_at || 0) > Math.floor(Date.now() / 1000) + 60) return session;
-    if (!session.refresh_token) { writeSession(null); return null; }
-    try {
-      const next = await authRequest("token?grant_type=refresh_token", { refresh_token: session.refresh_token });
-      next.expires_at = Math.floor(Date.now() / 1000) + Number(next.expires_in || 3600);
-      writeSession(next);
-      return next;
-    } catch { writeSession(null); return null; }
-  }
-  async function rest(path, options = {}) {
-    const active = await refreshIfNeeded();
-    if (!active) throw new Error("请先登录并验证邮箱。");
-    const url = new URL(base + "/rest/v1/" + path);
-    Object.entries(options.query || {}).forEach(([k, v]) => url.searchParams.set(k, String(v)));
-    const response = await fetch(url, {
-      method: options.method || "GET",
-      headers: { ...authHeaders(active.access_token), ...(options.prefer ? { Prefer: options.prefer } : {}), ...(options.headers || {}) },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      cache: "no-store"
-    });
-    return parse(response);
-  }
-  const currentToken = async () => (await refreshIfNeeded())?.access_token || "";
-  const cleanCallbackUrl = () => history.replaceState(null, "", location.pathname + location.search);
-  async function handleAuthCallback() {
-    const query = new URLSearchParams(location.search);
-    const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
-    const tokenHash = query.get("token_hash");
-    const verifyType = query.get("type");
-    if (tokenHash && ["signup", "recovery", "email"].includes(verifyType)) {
-      const result = await authRequest("verify", { token_hash: tokenHash, type: verifyType });
-      if (result.access_token) {
-        result.expires_at = Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600);
-        writeSession(result);
+  const id=()=>crypto.randomUUID();
+  async function rest(path,options={}){
+    if(!identity)throw new Error("请先登录账号。");
+    const db=read(),method=options.method||"GET",body=options.body||{},q=options.query||{};
+    const admin=identity.role==="admin";
+    if(path==="rpc/reservation_slots")return db.reservations.filter(r=>["confirmed","pending"].includes(r.status)).map(r=>({...r,is_mine:r.owner_id===identity.id,owner_name:allAccounts(db).find(a=>a.id===r.owner_id)?.displayName}));
+    if(path==="rpc/start_reservation_conversation")return {id:body.target_reservation,conversation_id:body.target_reservation};
+    if(!["reservations","issues","waitlist","maintenance_windows","announcements","equipment","messages"].includes(path))throw new Error("不支持的记录类型。");
+    let rows=db[path];
+    const matches=r=>Object.entries(q).every(([k,v])=>!String(v).startsWith("eq.")||String(r[k])===String(v).slice(3));
+    if(method==="GET"){
+      if(!admin&&["reservations","waitlist"].includes(path))rows=rows.filter(r=>r.owner_id===identity.id);
+      if(!admin&&path==="issues")rows=rows.filter(r=>r.reported_by===identity.id);
+      return rows.filter(matches).slice().sort((a,b)=>String(b.created_at||b.published_at||"").localeCompare(String(a.created_at||a.published_at||"")));
+    }
+    if(["equipment","maintenance_windows","announcements"].includes(path)&&!admin)throw new Error("需要管理端账号。");
+    if(method==="POST"){
+      if(path==="equipment"&&Array.isArray(body)){
+        for(const item of body){const existing=rows.find(r=>r.device_no===item.device_no);if(existing)Object.assign(existing,item);else rows.push(item);}
+        write(db);return body;
       }
-      cleanCallbackUrl();
-      mode = verifyType === "recovery" ? "reset" : "login";
-      return verifyType === "recovery" ? "邮箱验证完成，请设置新密码。" : "邮箱验证完成，请登录。";
+      if(path==="waitlist"&&rows.some(r=>r.owner_id===identity.id&&r.device_no===body.device_no&&r.preferred_date===body.preferred_date))throw new Error("duplicate");
+      const row={...body,id:id(),created_at:new Date().toISOString()};
+      if(path==="announcements")row.published_at=row.created_at;
+      if(path==="waitlist")row.status="waiting";
+      if(path==="issues")row.status="open";
+      rows.unshift(row);write(db);return [row];
     }
-    const type = hash.get("type");
-    const accessToken = hash.get("access_token");
-    if (accessToken && ["recovery", "signup", "magiclink"].includes(type)) {
-      writeSession({ access_token: accessToken, refresh_token: hash.get("refresh_token"), expires_at: Number(hash.get("expires_at") || (Date.now() / 1000 + Number(hash.get("expires_in") || 3600))), token_type: hash.get("token_type") || "bearer" });
-      cleanCallbackUrl();
-      if (type === "recovery") { mode = "reset"; return "验证通过。请设置新密码。"; }
-      return "邮箱验证完成，请登录。";
+    if(path==="equipment"&&method==="PATCH"&&!rows.some(matches)){
+      const row={device_no:String(q.device_no||"").replace(/^eq\./,""),...body};rows.push(row);write(db);return [row];
     }
-    return "";
-  }
-  async function profileFor(user) {
-    const rows = await rest("profiles", { query: { select: "id,display_name,role", id: "eq." + user.id, limit: "1" } });
-    const profile = Array.isArray(rows) ? rows[0] : null;
-    if (!profile) throw new Error("账号资料尚未初始化，请稍后重试或联系管理员。");
-    return { id: user.id, email: user.email, displayName: profile.display_name || user.email, role: profile.role === "admin" ? "admin" : "user" };
-  }
-  async function getIdentity() {
-    const active = await refreshIfNeeded();
-    if (!active) return null;
-    try {
-      const user = await authRequest("user", undefined, active.access_token, "GET");
-      identity = await profileFor(user);
-      return identity;
-    } catch (error) {
-      if (error.status === 401) writeSession(null);
-      throw error;
+    const found=rows.filter(matches);
+    for(const r of found){
+      if(!admin&&((path==="reservations"||path==="waitlist")&&r.owner_id!==identity.id||path==="issues"))throw new Error("无权修改该记录。");
+      if(method==="PATCH")Object.assign(r,body);
     }
+    if(method==="DELETE")db[path]=rows.filter(r=>!matches(r));
+    write(db);return found;
   }
-  const redirectUrl = () => location.origin + location.pathname;
-  async function signIn(email, password) {
-    const result = await authRequest("token?grant_type=password", { email, password });
-    result.expires_at = Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600);
-    writeSession(result);
-    identity = await profileFor(result.user);
-    return identity;
+  async function submit(e){
+    e.preventDefault();
+    try{
+      const account=$("#loginAccount").value.trim().toLowerCase(),password=$("#loginPassword").value;
+      if(!account||password.length<8)throw new Error("请输入账号和至少 8 位密码。");
+      if(mode==="signup")throw new Error("请使用预设账号登录。");
+      dispatch(await signIn(account,password));$("#loginPassword").value="";$("#loginError").textContent="";
+    }catch(error){$("#loginError").textContent=error.message;}
   }
-  async function signUp(email, password, displayName) {
-    const result = await authRequest("signup?redirect_to=" + encodeURIComponent(redirectUrl()), { email, password, data: { display_name: displayName } });
-    if (result.access_token) {
-      result.expires_at = Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600);
-      writeSession(result);
-      identity = await profileFor(result.user);
-      return { identity, confirmationRequired: false };
-    }
-    return { identity: null, confirmationRequired: true };
-  }
-  async function signOut() {
-    const active = await refreshIfNeeded();
-    try { if (active) await authRequest("logout", {}, active.access_token); } catch { /* local session must still be cleared */ }
-    identity = null;
-    writeSession(null);
-  }
-  async function loadChat(reservationId) {
-    window.currentConversationId = "";
-    const rows = await rest("rpc/start_reservation_conversation", { method: "POST", body: { target_reservation: reservationId } });
-    return Array.isArray(rows) ? rows[0] : rows;
-  }
-  async function sendMessage(conversationId, body) {
-    return rest("messages", { method: "POST", body: { conversation_id: conversationId, sender_id: identity?.id, body }, prefer: "return=representation" });
-  }
-  async function listMessages(conversationId) {
-    return rest("messages", { query: { select: "id,conversation_id,sender_id,body,created_at", conversation_id: "eq." + conversationId, order: "created_at.asc", limit: "100" } });
-  }
-  async function renderMessages(conversationId) {
-    const thread = $("#chatThread");
-    if (!thread) return;
-    try {
-      const rows = await listMessages(conversationId);
-      const mine = identity?.id;
-      thread.innerHTML = rows.length ? rows.map((message) => '<article class="chat-message ' + (message.sender_id === mine ? "mine" : "") + '"><p>' + escapeHtml(message.body) + '</p><time>' + escapeHtml(new Date(message.created_at).toLocaleString("zh-CN", { hour12: false })) + '</time></article>').join("") : '<p class="chat-empty">还没有消息，可以发送第一条。</p>';
-      thread.scrollTop = thread.scrollHeight;
-    } catch (error) { thread.innerHTML = '<p class="chat-empty">' + escapeHtml(error.message) + "</p>"; }
-  }
-  function escapeHtml(value) { return String(value == null ? "" : value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-  function setMode(next) {
-    mode = next;
-    const signup = next === "signup";
-    const forgot = next === "forgot";
-    const reset = next === "reset";
-    const resend = next === "resend";
-    $("#authDisplayName").hidden = !signup;
-    $("#authDisplayNameLabel").hidden = !signup;
-    $("#loginAccount").hidden = reset;
-    $("label[for='loginAccount']").hidden = reset;
-    $("#loginAccount").required = !reset;
-    $("#authRepeatPassword").hidden = !(signup || reset);
-    $("#authRepeatPasswordLabel").hidden = !(signup || reset);
-    $("#loginPassword").hidden = forgot || resend;
-    $("label[for='loginPassword']").hidden = forgot || resend;
-    $("#loginPassword").required = !(forgot || resend);
-    $("#loginPassword").autocomplete = signup || reset ? "new-password" : "current-password";
-    $("#authRepeatPassword").required = signup || reset;
-    $("#authDisplayName").required = signup;
-    $("#authSubmit").innerHTML = (signup ? "创建账号" : forgot ? "发送重置邮件" : reset ? "保存新密码" : resend ? "重新发送验证邮件" : "登录") + " <span>→</span>";
-    $("#authIntro").textContent = signup ? "创建账号后，打开邮箱中的验证链接即可登录。" : forgot ? "输入注册邮箱，我们会发送密码重置链接。" : reset ? "为账号设置一个至少 8 位的新密码。" : resend ? "重新发送验证邮件。" : "使用邮箱登录，或注册新账号开始预约。";
-    $("#authLinks").hidden = signup || forgot || reset || resend;
-    $("#authSecondaryLinks").hidden = !(signup || forgot || reset || resend);
-    $("#loginError").textContent = "";
-  }
-  async function submitForm(event) {
-    event.preventDefault();
-    if (!ready) { setMessage("认证服务尚未配置，暂时不能登录或注册。", true); return; }
-    const email = $("#loginAccount").value.trim().toLowerCase();
-    const password = $("#loginPassword").value;
-    const repeated = $("#authRepeatPassword").value;
-    const message = $("#loginError");
-    message.textContent = "正在处理…";
-    try {
-      if (mode === "signup") {
-        if (password !== repeated) throw new Error("两次输入的密码不一致。");
-        if (password.length < 8) throw new Error("密码至少需要 8 位。");
-        const result = await signUp(email, password, $("#authDisplayName").value.trim());
-        if (result.confirmationRequired) { setMode("login"); setMessage("注册信息已提交。请到邮箱打开验证链接，再返回此页面登录。", false); }
-        else { dispatchIdentity(result.identity); }
-      } else if (mode === "forgot" || mode === "resend") {
-        if (!email) throw new Error("请先填写邮箱地址。");
-        const path = mode === "forgot" ? "recover" : "resend";
-        const body = mode === "forgot" ? { email } : { type: "signup", email };
-        await authRequest(path + "?redirect_to=" + encodeURIComponent(redirectUrl()), body);
-        setMessage(mode === "forgot" ? "如果该邮箱已注册，系统会发送密码重置邮件。" : "验证邮件已重新发送，请查收邮箱。", false);
-      } else if (mode === "reset") {
-        if (password.length < 8) throw new Error("密码至少需要 8 位。");
-        if (password !== repeated) throw new Error("两次输入的密码不一致。");
-        const active = await refreshIfNeeded();
-        if (!active) throw new Error("重置链接无效或已过期，请重新申请密码重置邮件。");
-        await authRequest("user", { password }, active.access_token, "PUT");
-        await signOut();
-        setMode("login");
-        setMessage("密码已更新，请使用新密码登录。", false);
-      } else {
-        dispatchIdentity(await signIn(email, password));
-      }
-    } catch (error) { setMessage(error.message || "操作失败，请稍后重试。", true); }
-  }
-  function setMessage(text, error) { const node = $("#loginError"); if (node) { node.textContent = text; node.classList.toggle("is-error", Boolean(error)); node.classList.toggle("is-success", !error); } }
-  function dispatchIdentity(value) { identity = value; document.dispatchEvent(new CustomEvent("auth:session", { detail: value })); }
-  async function init() {
-    if (!ready) { $("#authSetupNote").hidden = false; $("#authSubmit").disabled = true; $("#loginAccount").disabled = true; $("#loginPassword").disabled = true; setMessage("账号登录暂不可用。", true); return null; }
-    $("#authSetupNote").hidden = true;
-    const callbackMessage = await handleAuthCallback().catch((error) => "验证链接无效或已过期：" + error.message);
-    if (mode === "reset") setMode("reset");
-    if (callbackMessage) setMessage(callbackMessage, false);
-    readSession();
-    if (mode === "reset") return null;
-    return getIdentity();
-  }
-  document.addEventListener("DOMContentLoaded", () => {
-    $("#loginForm")?.addEventListener("submit", submitForm);
-    document.querySelectorAll("[data-auth-action]").forEach((button) => button.addEventListener("click", () => setMode(button.dataset.authAction)));
-    $("#loginPassword")?.addEventListener("input", () => { $("#authRepeatPassword").setCustomValidity(""); });
-    $("#authRepeatPassword")?.addEventListener("input", () => $("#authRepeatPassword").setCustomValidity($("#authRepeatPassword").value === $("#loginPassword").value ? "" : "两次输入的密码不一致"));
-    $("#contactDialog")?.addEventListener("close", () => clearInterval(window.chatRefreshTimer));
-    $("#chatForm")?.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const conversationId = window.currentConversationId;
-      const textarea = $("#chatMessage");
-      const body = textarea.value.trim();
-      if (!conversationId || !body) return;
-      const button = $("#chatForm button"); button.disabled = true;
-      try { await sendMessage(conversationId, body); textarea.value = ""; await renderMessages(conversationId); }
-      catch (error) { const note = $("#chatPrivacyNote"); note.textContent = error.message; note.classList.add("is-error"); }
-      finally { button.disabled = false; }
-    });
+  document.addEventListener("DOMContentLoaded",()=>{
+    $("#loginForm").addEventListener("submit",submit);
+    document.querySelectorAll("[data-auth-action]").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.authAction)));
+    $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const t=$("#chatMessage"),body=t.value.trim();if(!body||!window.currentConversationId)return;await rest("messages",{method:"POST",body:{conversation_id:window.currentConversationId,sender_id:identity.id,body}});t.value="";await renderMessages(window.currentConversationId);});
   });
-  window.AuthService = Object.freeze({ configured: ready, init, getIdentity, signOut, rest, get token() { return currentToken(); }, get hasSession() { try { return Boolean(session?.access_token || JSON.parse(localStorage.getItem(storageKey)||"null")?.access_token); } catch { return false; } }, async startChat(reservationId) { const conversation = await loadChat(reservationId); window.currentConversationId = conversation.conversation_id || conversation.id; await renderMessages(window.currentConversationId); return conversation; }, refreshChat: renderMessages, sendMessage, setMode });
+  async function renderMessages(id){
+    const rows=await rest("messages",{query:{conversation_id:"eq."+id}});
+    const thread=$("#chatThread");thread.replaceChildren();
+    if(!rows.length){thread.textContent="还没有消息，可以发送第一条。";return;}
+    for(const r of rows.reverse()){const p=document.createElement("p");p.className="chat-message"+(r.sender_id===identity?.id?" mine":"");p.textContent=r.body;thread.append(p);}thread.scrollTop=thread.scrollHeight;
+  }
+  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,recordBooking,
+    accountName(id){return allAccounts(read()).find(a=>a.id===id)?.displayName||"校园用户";},
+    get hasSession(){return Boolean(init());},
+    async startChat(reservationId){window.currentConversationId=reservationId;await renderMessages(reservationId);return {id:reservationId};},refreshChat:renderMessages});
 })();
-
