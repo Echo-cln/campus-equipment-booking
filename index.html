@@ -7,14 +7,14 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=20261226d" />
-  <script src="config.js?v=20261226d"></script>
-  <script src="course-api.js?v=20261226d" defer></script>
-  <script src="auth-service.js?v=20261226d" defer></script>
-  <script src="cloud-service.js?v=20261226d" defer></script>
-  <script src="cloud-workflow.js?v=20261226d" defer></script>
-  <script src="app.js?v=20261226d" defer></script>
-  <script src="select-menu.js?v=20261226d" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226e" />
+  <script src="config.js?v=20261226e"></script>
+  <script src="course-api.js?v=20261226e" defer></script>
+  <script src="auth-service.js?v=20261226e" defer></script>
+  <script src="cloud-service.js?v=20261226e" defer></script>
+  <script src="cloud-workflow.js?v=20261226e" defer></script>
+  <script src="app.js?v=20261226e" defer></script>
+  <script src="select-menu.js?v=20261226e" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -69,6 +69,7 @@
         <a class="nav-link" href="#guide">使用说明</a>
         <a class="nav-link" href="#notices">公告</a>
         <a class="nav-link admin-nav-link" id="adminNavLink" href="#adminPanel" hidden>数据统计</a>
+        <a class="nav-link admin-nav-link" id="adminServicesNav" href="#adminServices" hidden>设备服务管理</a>
       </nav>
       <div class="top-actions">
         <div class="role-switch" role="group" aria-label="角色切换"><button type="button" id="userViewButton" aria-pressed="true">用户端</button><button type="button" id="adminViewButton" aria-pressed="false">管理端</button></div><span class="identity-chip" id="identityChip">访客</span>
@@ -132,7 +133,7 @@
               </div>
               <div class="calendar-actions">
                 <div class="view-switch" role="group" aria-label="日历视图"><button class="view-button is-active" data-view="month">月</button><button class="view-button" data-view="week">周</button><button class="view-button" data-view="day">日</button></div>
-                <div class="calendar-nav"><button class="icon-button" id="prevMonth" aria-label="上个月">‹</button><button class="icon-button" id="nextMonth" aria-label="下个月">›</button></div>
+                <div class="calendar-nav"><button type="button" class="secondary-button today-button" id="calendarToday">今天</button><button class="icon-button" id="prevMonth" aria-label="上个月">‹</button><button class="icon-button" id="nextMonth" aria-label="下个月">›</button></div>
               </div>
             </div>
             <div class="calendar-legend"><span><i class="legend-dot dot-mine"></i>我的预约</span><span><i class="legend-dot dot-busy"></i>已有预约</span><span><i class="legend-dot dot-free"></i>暂无预约</span></div>
@@ -144,7 +145,7 @@
 
           <section class="usage-panel panel" id="usagePanel" aria-labelledby="usageTitle">
             <div class="usage-heading">
-              <div><h2 id="usageTitle">当日使用登记</h2></div>
+              <div><h2 id="usageTitle">当日使用登记</h2><button type="button" class="text-button" id="backToDaily" hidden>返回当天记录</button></div>
               <div class="usage-filters"><span class="usage-date" id="usageDate">请选择日期</span><div class="segmented" role="group" aria-label="使用状态筛选"><button class="is-active" data-usage="used">已有预约</button><button data-usage="idle">暂无预约</button></div>
             </div>
             <p class="usage-data-note" id="usageDataNote"></p>
@@ -184,7 +185,7 @@
           </div>
           <div class="chart-card admin-chart-card">
             <div class="chart-title"><div><h3 id="statsChartTitle">设备累计使用次数对比</h3></div><span class="cumulative-badge" id="statsRange">累计使用</span></div>
-            <div class="stats-period-toolbar">
+            <div class="stats-period-toolbar"><button type="button" class="secondary-button" id="exportStats" disabled>导出 CSV</button>
               <label for="statsPeriod">统计范围</label>
               <select id="statsPeriod"><option value="all">累计</option><option value="month">本月</option><option value="30days">近 30 天</option><option value="custom">自定义日期</option></select>
               <span class="stats-period-note" id="statsPeriodNote"></span>
@@ -258,7 +259,7 @@
         <div class="notice-grid" id="noticeGrid"><p class="workflow-empty">暂无公告。</p></div>
       </section>
 
-      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><small>版本 2026.12.26 D</small><a href="#home">回到首页 ↑</a></footer>
+      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><small>版本 2026.12.26 E</small><a href="#home">回到首页 ↑</a></footer>
     </main>
   </div>
 
@@ -268,7 +269,7 @@
     <p class="dialog-intro">按日期登记，每次最多选择 5 天。</p>
     <form id="bookingForm">
       <label class="field-label" for="bookingDevice">预约设备</label><select id="bookingDevice" required></select>
-      <label class="field-label" for="bookingDatePicker">预约日期 <span>最多 5 天</span></label>
+      <label class="field-label" for="bookingDatePicker">预约日期 <span id="bookingDateCount">0 / 5 天</span></label>
       <div class="date-picker-row"><input id="bookingDatePicker" type="date" /><button class="secondary-button" type="button" id="addBookingDate">添加日期</button></div>
       <div class="selected-dates" id="selectedDates"></div>
       
