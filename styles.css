@@ -2632,3 +2632,15 @@ body[data-page="adminServices"] .admin-service{margin-top:20px}
  .usage-panel .usage-heading h2{white-space:normal}
  .usage-panel .usage-heading .primary-button{min-width:0}
 }
+
+.usage-panel .usage-table{min-width:580px;table-layout:fixed}
+.usage-panel .usage-table th,.usage-panel .usage-table td{padding:16px 12px;vertical-align:middle;font-family:inherit;font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.usage-panel .usage-table th{font-weight:600;font-size:12px;background:#f1ede4}
+.usage-panel .usage-table th:first-child{width:23%}
+.usage-panel .usage-table th:nth-child(2){width:17%}
+.usage-panel .usage-table th:nth-child(3){width:15%}
+.usage-panel .usage-table th:nth-child(4){width:15%}
+.usage-panel .usage-table th:nth-child(5){width:19%}
+.usage-panel .usage-table th:last-child{width:11%}
+.usage-panel .usage-device-cell strong{display:block;font-size:14px;font-weight:600}
+.usage-panel .usage-device-name{display:block;margin-top:5px;font-size:12px;color:#827c71}
