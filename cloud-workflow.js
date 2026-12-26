@@ -39,6 +39,7 @@
       $("#equipmentCategory").value=d.category||"";$("#equipmentLocation").value=d.location==="未登记"?"":d.location||"";$("#equipmentModel").value=d.model==="未登记"?"":d.model||"";$("#equipmentStatus").value=d.status||"unknown";$("#equipmentStatusNote").value=d.statusNote||"";$("#equipmentDescription").value=d.description||"";document.dispatchEvent(new Event("select:sync"));
     };
   }
+  const adminPageSize=12;
   let managementData={maintenance:[],reservations:[]},adminPage=1,managementRequest=0;
   function switchAdminTab(tab){
     const catalog=tab==="catalog";
@@ -50,13 +51,13 @@
     const query=$("#adminEquipmentSearch").value.trim().toLowerCase();
     const category=d=>window.DevicePresentation?.category(d)||d.category||"共享设备";
     const filtered=devices.filter(d=>[d.No,d.Name,category(d)].join(" ").toLowerCase().includes(query));
-    const maxPage=Math.max(1,Math.ceil(filtered.length/8));adminPage=Math.min(adminPage,maxPage);
-    const visible=filtered.slice((adminPage-1)*8,adminPage*8);
+    const maxPage=Math.max(1,Math.ceil(filtered.length/adminPageSize));adminPage=Math.min(adminPage,maxPage);
+    const visible=filtered.slice((adminPage-1)*adminPageSize,adminPage*adminPageSize);
     $("#adminEquipmentCount").textContent=filtered.length+" 件设备";$("#adminEquipmentPage").textContent=adminPage+" / "+maxPage;
     $("#adminEquipmentPrev").disabled=adminPage<=1;$("#adminEquipmentNext").disabled=adminPage>=maxPage;
     const status={available:"开放预约",maintenance:"维护中",disabled:"暂停使用",unknown:"待确认"},palette=["#e6ede4","#f6e5d8","#f4e8bc","#dce9e8","#e8e3d5"];
     node.innerHTML=visible.map((d,index)=>{
-      const i=(adminPage-1)*8+index;
+      const i=(adminPage-1)*adminPageSize+index;
       return '<article class="device-card admin-catalog-card"><div class="device-visual" style="--visual-bg:'+palette[i%palette.length]+'">'+(window.DevicePresentation?.illustration(category(d),i)||"")+'</div><div class="device-info"><span class="device-kind">'+esc(category(d))+'</span><div class="device-title-row"><h3 class="device-title">'+esc(d.Name)+'</h3><span class="device-code">'+esc(d.No)+'</span></div><p class="device-description">'+esc(d.description||"")+'</p><div class="device-meta"><span class="usage-count">'+esc(d.UseCount||0)+' 次使用</span><span class="availability '+(d.status==="available"?"":"busy")+'">'+esc(status[d.status]||"待确认")+'</span></div>'+((d.location&&d.location!=="未登记")||(d.model&&d.model!=="未登记")?'<small class="admin-card-location">'+esc([d.location,d.model].filter(v=>v&&v!=="未登记").join(" · "))+'</small>':"")+'<div class="device-card-actions"><button type="button" class="device-history" data-edit-device="'+esc(d.No)+'">调整档案</button><button type="button" class="device-history" data-device-records="'+esc(d.No)+'">查看记录</button></div></div></article>';
     }).join("")||'<p class="workflow-empty">未找到符合条件的设备。</p>';
     node.querySelectorAll("[data-edit-device]").forEach(b=>b.onclick=()=>{

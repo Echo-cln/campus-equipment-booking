@@ -31,6 +31,22 @@
       return m?{...r,userName:m.owner_name}:r;
     });return result;
   }
+  // Course registrations and their account metadata describe one event. Only
+  // separate local history is added to the course counts.
+  async function localHistoryCounts(deviceIds,start,end){
+    const counts=new Map(deviceIds.map(id=>[String(id),0]));
+    if(!window.AuthService?.hasSession)return counts;
+    const records=await window.AuthService.rest("reservations");
+    for(const row of records){
+      const id=String(row.device_no);
+      if(!counts.has(id)||row.source==="course"||row.source==="demo_coordination"||
+         !["completed","confirmed"].includes(row.status))continue;
+      const day=row.date||window.CourseApi.dateKey(new Date(row.starts_at));
+      if(!day||(start&&day<start)||(end&&day>end))continue;
+      counts.set(id,counts.get(id)+1);
+    }
+    return counts;
+  }
   const service={
     get online() { return reachable; },
     get lastError() { return reachable?"":"课程模拟服务端尚未完成连接检查"; },
@@ -52,15 +68,26 @@
     async getDailyUsage(args){const r=await window.CourseApi.getDailyUsage(args);reachable=!r.stale;return enrichRecords(r);},
     async getDeviceHistory(id,options){const r=await window.CourseApi.getDeviceHistory(id,options);reachable=!r.stale;return enrichRecords(r);},
     async getStatistics({deviceIds}){
-      const result=await window.CourseApi.getDevices();reachable=!result.stale;
-      return{data:result.data.items.filter(r=>deviceIds.includes(String(r.No))).map(r=>({No:r.No,Name:r.Name,UseCount:Number(r.UseCount)||0})),stale:result.stale};
+      const result=await window.CourseApi.getDevices();
+      const local=await localHistoryCounts(deviceIds);
+      reachable=!result.stale;
+      return{data:result.data.items.filter(r=>deviceIds.includes(String(r.No))).map(r=>{
+        const courseCount=Number(r.UseCount)||0,localCount=local.get(String(r.No))||0;
+        return {No:r.No,Name:r.Name,courseCount,localCount,UseCount:courseCount+localCount};
+      }),stale:result.stale};
     },
     async getRangeStatistics({deviceIds,start,end}){
       if(!start||!end||start>end)throw new Error("请填写有效的统计日期范围。");
-      const rows=[]; let stale=false;
-      for(const id of deviceIds){const records=await window.CourseApi.getRecordsByNo(id,start,end);stale=stale||window.CourseApi.stale;rows.push({No:id,UseCount:records.length});}
+      const local=await localHistoryCounts(deviceIds,start,end);
+      const rows=[];let stale=false;
+      for(const id of deviceIds){
+        const records=await window.CourseApi.getRecordsByNo(id,start,end);
+        stale=stale||window.CourseApi.stale;
+        const courseCount=records.length,localCount=local.get(String(id))||0;
+        rows.push({No:id,courseCount,localCount,UseCount:courseCount+localCount});
+      }
       reachable=!stale;
-      return{data:{items:rows},stale:stale||window.CourseApi.stale};
+      return{data:{items:rows},stale};
     },
     async createReservation({deviceId,dates}){
       const data=await window.AuthService.authRequest("/local-booking",{deviceId,dates});reachable=true;return {data,stale:false};

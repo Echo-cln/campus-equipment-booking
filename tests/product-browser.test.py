@@ -82,7 +82,7 @@ try:
                 elif action=="send":
                     thread_rows.append(dict(sender_id=session["id"],sender_name=session["displayName"],body=body["body"],created_at=future+"T09:01:00"))
                     data=thread_rows[-1]
-                elif action=="slots":data=[]
+                elif action in ("slots","notifications"):data=[]
                 else:data={}
             elif path.endswith("/local-booking"):
                 if conflict:
@@ -92,7 +92,7 @@ try:
                     for day in body["dates"]:
                         reg=today.isoformat()+"T10:00:00"
                         registered.append({"No":body["deviceId"],"UseDate":day,"RegTime":reg})
-                        metadata.append({"device_no":body["deviceId"],"date":day,"registration_raw":reg,"start_time":body["startTime"],"end_time":body["endTime"],"duration_minutes":60,"owner_name":session["displayName"]})
+                        metadata.append({"device_no":body["deviceId"],"date":day,"registration_raw":reg,"start_time":"","end_time":"","duration_minutes":None,"owner_name":session["displayName"]})
                     data={"items":[]}
             else:raise AssertionError(path)
             route.fulfill(status=status,content_type="application/json",body=json.dumps(data))
@@ -147,17 +147,23 @@ try:
         expect(page.locator("#deviceCount")).to_have_text("1 件设备")
         page.locator("#deviceSearch").fill("")
         expect(page.locator("#deviceCount")).to_have_text("8 件设备")
-        page.locator("#adminViewButton").click()
+        page.locator("#logoutButton").click()
         expect(page.locator("#loginScreen")).to_be_visible()
         expect(page.locator("#quickAccounts")).to_be_visible()
-        expect(page.locator("#loginAccount")).to_have_value("admin")
         page.locator("#quickAccountList button").click()
         expect(page.locator("#adminPanel")).to_be_visible()
         expect(page.locator("#selectedDeviceTotal")).to_have_text("8")
-        expect(page.locator("#selectedUsageTotal")).to_have_text("36")
+        expect(page.locator("#selectedUsageTotal")).to_have_text("45")
         expect(page.locator("#exportStats")).to_be_enabled()
         expect(page.locator("#adminAccountButton")).to_have_count(0)
+        page.locator("#statsPeriod").locator("..").locator(".select-trigger").click()
+        page.get_by_role("option",name="近 30 天").click()
+        expect(page.locator("#selectedUsageTotal")).to_have_text("10")
+        page.locator("#adminRecordsNav").click()
         expect(page.locator("#adminAccountRecords .compact-record")).to_have_count(9)
+        page.locator("#adminRecordStatus").locator("..").locator(".select-trigger").click()
+        expect(page.locator("#adminRecordStatus").locator("..").locator(".select-popup")).to_be_visible()
+        page.get_by_role("option",name="已登记").click()
         page.locator("#adminServicesNav").click()
         expect(page.locator("#adminCatalogPane")).to_be_visible()
         expect(page.locator("#adminEquipmentList .device-card")).to_have_count(8)
@@ -175,13 +181,16 @@ try:
         page.locator("#statsNext").click()
         page.locator(".admin-device-row input").first.check()
         expect(page.locator("#selectedDeviceTotal")).to_have_text("2")
-        page.locator("#userViewButton").click()
+        page.locator("#logoutButton").click()
+        page.locator("#loginAccount").fill("student1")
+        page.locator("#loginPassword").fill("fixture-only")
+        page.locator("#authSubmit").click()
         expect(page.locator("#adminPanel")).to_be_hidden()
         # Use date picker validation even if a past date is injected directly.
         page.locator("#reserveButton").click()
         expect(page.locator("#submitBooking")).to_be_enabled()
-        expect(page.locator("#bookingRegistrant")).to_have_text("设备管理员")
-        expect(page.locator("#bookingDuration")).to_have_text("60 分钟")
+        expect(page.locator("#bookingRegistrant")).to_have_text("林知远")
+        expect(page.locator("#bookingDuration")).to_have_count(0)
         expect(page.locator("#bookingDatePicker")).to_have_attribute("min",today.isoformat())
         page.locator("#bookingDatePicker").fill(past)
         page.locator("#addBookingDate").click()

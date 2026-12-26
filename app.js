@@ -708,23 +708,21 @@
     return state.allDevices.filter((device) => state.statsSelection.includes(deviceId(device)));
   }
   function currentStatRows() {
-    if (state.statsPeriod === "all") return selectedStatDevices().map((device) => ({
-      No: deviceId(device), Name: deviceName(device), UseCount: deviceCount(device)
-    }));
-    return state.statsRows;
+    const selected=new Set(state.statsSelection);
+    return state.statsRows.filter(row=>selected.has(row.No));
   }
   function renderStatsSummary(rows = currentStatRows()) {
     const counts = rows.map((row) => num(row.UseCount));
     const total = counts.reduce((sum, count) => sum + count, 0);
     const average = rows.length ? total / rows.length : null;
-    const topIndex = counts.length ? counts.indexOf(Math.max(...counts)) : -1;
+    const topIndex = counts.length && Math.max(...counts)>0 ? counts.indexOf(Math.max(...counts)) : -1;
     const formatCount = (value) => new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 }).format(value);
     $("#selectedDeviceTotal").textContent = formatCount(state.statsSelection.length);
     $("#selectedUsageTotal").textContent = formatCount(total);
     $("#selectedUsageAverage").textContent = average === null ? "—" : formatCount(average);
     $("#mostUsedDevice").textContent = topIndex < 0 ? "—" : rows[topIndex].Name;
     $("#mostUsedDevice").title = topIndex < 0 ? "" : rows[topIndex].Name + " · " + formatCount(counts[topIndex]) + " 次";
-    $("#mostUsedCount").textContent = topIndex < 0 ? "使用最多设备" : formatCount(counts[topIndex]) + (state.statsPeriod === "all" ? " 次使用" : " 次登记");
+    $("#mostUsedCount").textContent = topIndex < 0 ? "暂无使用记录" : formatCount(counts[topIndex]) + (state.statsPeriod === "all" ? " 次使用" : " 次登记");
   }
   function updateCurrentPageSelect() {
     const visible = filteredDevices().slice((state.page - 1) * pageSize, state.page * pageSize);
@@ -790,7 +788,7 @@
     $("#selectedUsageTotalLabel").textContent = isCumulative ? "使用次数合计" : "区间登记次数合计";
     $("#selectedUsageAverageLabel").textContent = isCumulative ? "平均使用次数" : "平均区间登记次数";
     $("#statsPeriodNote").textContent = "";
-    $("#statsChartCaption").textContent = "";
+    $("#statsChartCaption").textContent = "课程服务端登记与本机独立使用记录合计，同一课程登记不重复计数。";
     if (isPendingCustom) $("#statsChart").innerHTML = '<p class="table-empty">请选择开始日期和结束日期，再点击“应用区间”。</p>';
   }
   function resolveStatsRange(period) {
@@ -812,7 +810,7 @@
     const maximum = Math.max(1, ...sorted.map((row) => num(row.UseCount)));
     node.innerHTML = sorted.map((row) => {
       const count = num(row.UseCount);
-      return '<div class="bar-row"><span class="bar-name" title="' + escapeHtml(row.Name) + '">' + escapeHtml(row.Name) + '</span><div class="bar-track"><div class="bar-fill" style="--bar-width:' + Math.round(count / maximum * 100) + '%"></div></div><span class="bar-value">' + new Intl.NumberFormat("zh-CN").format(count) + "</span></div>";
+      return '<div class="bar-row" title="课程服务端 '+row.courseCount+' 次，本机独立记录 '+row.localCount+' 次"><span class="bar-name" title="' + escapeHtml(row.Name) + '">' + escapeHtml(row.Name) + '</span><div class="bar-track"><div class="bar-fill" style="--bar-width:' + Math.round(count / maximum * 100) + '%"></div></div><span class="bar-value">' + new Intl.NumberFormat("zh-CN").format(count) + "</span></div>";
     }).join("");
     setStatsHeading(range);
   }
@@ -847,7 +845,9 @@
         return {
           No: id,
           Name: String(field(item, ["Name", "deviceName", "name", "label"], device ? deviceName(device) : id)),
-          UseCount: num(field(item, ["UseCount", "count", "usageCount", "useCount", "total", "value"], 0))
+          UseCount: num(field(item, ["UseCount", "count", "usageCount", "useCount", "total", "value"], 0)),
+          courseCount: num(item.courseCount),
+          localCount: num(item.localCount)
         };
       });
       state.statsRows = rows;
@@ -952,7 +952,7 @@
   function exportStatistics(){
     if(!state.statsRows.length){notify("暂无可导出的统计记录");return;}
     const cell=value=>{const raw=String(value??"");return '"'+(/^[=+@-]/.test(raw)?"'"+raw:raw).replace(/"/g,'""')+'"';};
-    const rows=[["设备编号","设备名称","使用次数","统计范围"],...state.statsRows.map(r=>[r.No,r.Name,r.UseCount,$("#statsRange").textContent])];
+    const rows=[["设备编号","设备名称","合计次数","课程服务端","本机独立记录","统计范围"],...state.statsRows.map(r=>[r.No,r.Name,r.UseCount,r.courseCount,r.localCount,$("#statsRange").textContent])];
     const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
     const link=document.createElement("a");link.href=url;link.download="设备使用统计-"+dateKey(new Date())+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }

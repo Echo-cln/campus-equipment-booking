@@ -2760,3 +2760,16 @@ body[data-page="adminRecords"] .service-desk{display:block!important}
 .usage-panel .usage-table th:nth-child(3){width:17%}
 .usage-panel .usage-table th:nth-child(4){width:23%}
 .usage-panel .usage-table th:nth-child(5){width:15%}
+
+/* Device catalogue and record filters */
+.equipment-management-list{grid-template-columns:repeat(4,minmax(0,1fr))}
+.admin-record-filters .record-filter-field{display:grid;gap:8px;flex:1;min-width:180px;min-height:0}
+.admin-record-filters .record-filter-field label{display:block;min-width:0}
+.admin-record-filters .record-filter-field>input{width:100%;min-width:0}
+.admin-record-filters .select-control{display:block;width:100%;min-width:0}
+.admin-record-filters .select-trigger{min-height:46px;border-radius:12px}
+.select-native{padding:0!important;border:0!important;clip-path:inset(50%);white-space:nowrap}
+.select-control:has(.select-popup:not([hidden])){z-index:100}
+@media(max-width:1100px){.equipment-management-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.equipment-management-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.equipment-management-list{grid-template-columns:1fr}}

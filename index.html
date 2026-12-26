@@ -7,14 +7,14 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=20261226o" />
-  <script src="config.js?v=20261226o"></script>
-  <script src="course-api.js?v=20261226o" defer></script>
-  <script src="auth-service.js?v=20261226o" defer></script>
-  <script src="cloud-service.js?v=20261226o" defer></script>
-  <script src="cloud-workflow.js?v=20261226o" defer></script>
-  <script src="app.js?v=20261226o" defer></script>
-  <script src="select-menu.js?v=20261226o" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226p" />
+  <script src="config.js?v=20261226p"></script>
+  <script src="course-api.js?v=20261226p" defer></script>
+  <script src="auth-service.js?v=20261226p" defer></script>
+  <script src="cloud-service.js?v=20261226p" defer></script>
+  <script src="cloud-workflow.js?v=20261226p" defer></script>
+  <script src="app.js?v=20261226p" defer></script>
+  <script src="select-menu.js?v=20261226p" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -243,7 +243,7 @@
         </section>
         <section class="service-card admin-record-page" id="adminRecords" hidden>
           <div class="service-card-heading"><div><h3>账号使用记录</h3><p>查看账号关联的设备登记记录。</p></div></div>
-          <div class="admin-record-filters"><label>搜索记录 <input type="search" id="adminRecordSearch" placeholder="账号、姓名或设备"></label><label>预约状态 <select id="adminRecordStatus"><option value="all">全部状态</option><option value="confirmed">已登记</option><option value="pending">待核实</option></select></label></div>
+          <div class="admin-record-filters"><div class="record-filter-field"><label for="adminRecordSearch">搜索记录</label><input type="search" id="adminRecordSearch" placeholder="账号、姓名或设备"></div><div class="record-filter-field"><label for="adminRecordStatus">预约状态</label><select id="adminRecordStatus"><option value="all">全部状态</option><option value="confirmed">已登记</option><option value="pending">待核实</option></select></div></div>
           <div id="adminAccountRecords" class="workflow-list"></div>
         </section>
         <section class="service-card notice-board" aria-labelledby="noticeBoardTitle"><div class="service-card-heading"><div><h3 id="noticeBoardTitle">设备公告与维护日历</h3></div></div><div id="publicNoticeList" class="notice-board-list"><p class="workflow-empty">暂无公告。</p></div><div class="public-maintenance"><h4>近期维护</h4><div id="publicMaintenanceList" class="notice-board-list"><p class="workflow-empty">暂无维护安排。</p></div></div></section>
