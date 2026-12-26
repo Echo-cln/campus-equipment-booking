@@ -24,7 +24,7 @@
     $("#openCoordinationList").innerHTML='<article class="open-slot-card"><div><h4>日期调整与共享使用</h4><p>如所需设备已登记，可登录后登记候补，或与开放协调的预约者沟通。</p></div><button class="secondary-button" type="button" data-account-entry>账号登录</button></article><article class="open-slot-card"><div><h4>设备开放时间协调</h4><p>如需在设备日常开放时间之外使用，请提前联系管理员，确认安全检查和使用安排。</p></div></article>';
     $("#publicMaintenanceList").innerHTML='<p class="workflow-empty">暂无已发布维护安排。</p>';
   }
-  function setContext(user){ identity=user?.id?user:null; $("#adminService").hidden=identity?.role!=="admin"; document.body.dataset.signedIn=String(Boolean(identity)); if(!identity)resetGuest(); }
+  function setContext(user){ identity=user?.id?user:null; window.AuthService.setMessageContext(identity); $("#adminService").hidden=identity?.role!=="admin"; document.body.dataset.signedIn=String(Boolean(identity)); if(!identity)resetGuest(); }
   function deviceOptions(){
     window.AuthService?.seed(devices);
     for(const id of ["issueDevice","maintenanceDevice","waitlistDevice","equipmentEditDevice"]){
@@ -33,23 +33,54 @@
       select.innerHTML='<option value="">选择设备</option>'+devices.map(d=>'<option value="'+esc(d.No)+'">'+esc(d.Name+' · '+d.No)+'</option>').join("");
       if(devices.some(d=>d.No===old)) select.value=old;
     }
-    renderEquipmentManagement();
+    renderEquipmentManagement().catch(e=>feedback("设备记录读取失败："+e.message,true));
     const edit=$("#equipmentEditDevice"); if(edit) edit.onchange=()=>{
       const d=devices.find(x=>x.No===edit.value);if(!d)return;
-      $("#equipmentCategory").value=d.category||"";$("#equipmentLocation").value=d.location==="未登记"?"":d.location||"";$("#equipmentModel").value=d.model==="未登记"?"":d.model||"";const match=(d.availableTime||"工作日 09:00—18:00").match(/(工作日|每天|周末)\s*(\d{2}:\d{2})[—–-](\d{2}:\d{2})/);$("#equipmentDays").value=match?.[1]||"工作日";$("#equipmentStart").value=match?.[2]||"09:00";$("#equipmentEnd").value=match?.[3]||"18:00";$("#equipmentStatus").value=d.status||"unknown";const duration=$("#equipmentDuration");if(!Array.from(duration.options).some(o=>o.value===String(d.maxDurationMinutes)))duration.add(new Option(d.maxDurationMinutes+" 分钟",d.maxDurationMinutes));duration.value=d.maxDurationMinutes||120;$("#equipmentStatusNote").value=d.statusNote||"";$("#equipmentDescription").value=d.description||"";
+      $("#equipmentCategory").value=d.category||"";$("#equipmentLocation").value=d.location==="未登记"?"":d.location||"";$("#equipmentModel").value=d.model==="未登记"?"":d.model||"";const match=(d.availableTime||"工作日 09:00—18:00").match(/(工作日|每天|周末)\s*(\d{2}:\d{2})[—–-](\d{2}:\d{2})/);$("#equipmentDays").value=match?.[1]||"工作日";$("#equipmentStart").value=match?.[2]||"09:00";$("#equipmentEnd").value=match?.[3]||"18:00";$("#equipmentStatus").value=d.status||"unknown";const duration=$("#equipmentDuration");if(!Array.from(duration.options).some(o=>o.value===String(d.maxDurationMinutes)))duration.add(new Option(d.maxDurationMinutes+" 分钟",d.maxDurationMinutes));duration.value=d.maxDurationMinutes||120;$("#equipmentStatusNote").value=d.statusNote||"";$("#equipmentDescription").value=d.description||"";document.dispatchEvent(new Event("select:sync"));
     };
   }
-  async function renderEquipmentManagement(){
+  let managementData={maintenance:[],reservations:[]},adminPage=1,managementRequest=0;
+  function switchAdminTab(tab){
+    const catalog=tab==="catalog";
+    $("#adminCatalogPane").hidden=!catalog;$("#adminOperationsPane").hidden=catalog;
+    $$("[data-admin-tab]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.adminTab===tab)));
+  }
+  function renderManagementCards(){
     const node=$("#adminEquipmentList");if(!node||identity?.role!=="admin")return;
-    const [maintenance,reservations]=await Promise.all([window.AuthService.rest("maintenance_windows"),window.AuthService.rest("reservations")]);
+    const query=$("#adminEquipmentSearch").value.trim().toLowerCase();
+    const category=d=>window.DevicePresentation?.category(d)||d.category||"共享设备";
+    const filtered=devices.filter(d=>[d.No,d.Name,category(d)].join(" ").toLowerCase().includes(query));
+    const maxPage=Math.max(1,Math.ceil(filtered.length/8));adminPage=Math.min(adminPage,maxPage);
+    const visible=filtered.slice((adminPage-1)*8,adminPage*8);
+    $("#adminEquipmentCount").textContent=filtered.length+" 件设备";$("#adminEquipmentPage").textContent=adminPage+" / "+maxPage;
+    $("#adminEquipmentPrev").disabled=adminPage<=1;$("#adminEquipmentNext").disabled=adminPage>=maxPage;
+    const status={available:"开放预约",maintenance:"维护中",disabled:"暂停使用",unknown:"待确认"},palette=["#e6ede4","#f6e5d8","#f4e8bc","#dce9e8","#e8e3d5"];
+    node.innerHTML=visible.map((d,index)=>{
+      const i=(adminPage-1)*8+index;
+      return '<article class="device-card admin-catalog-card"><div class="device-visual" style="--visual-bg:'+palette[i%palette.length]+'">'+(window.DevicePresentation?.illustration(category(d),i)||"")+'</div><div class="device-info"><span class="device-kind">'+esc(category(d))+'</span><div class="device-title-row"><h3 class="device-title">'+esc(d.Name)+'</h3><span class="device-code">'+esc(d.No)+'</span></div><p class="device-description">'+esc(d.description||"")+'</p><div class="device-meta"><span class="usage-count">'+esc(d.UseCount||0)+' 次使用</span><span class="availability '+(d.status==="available"?"":"busy")+'">'+esc(status[d.status]||"待确认")+'</span></div><div class="admin-card-hours"><span>'+esc(d.availableTime||"未设置")+'</span><span>最长 '+esc(d.maxDurationMinutes||"—")+' 分钟</span></div>'+((d.location&&d.location!=="未登记")||(d.model&&d.model!=="未登记")?'<small class="admin-card-location">'+esc([d.location,d.model].filter(v=>v&&v!=="未登记").join(" · "))+'</small>':"")+'<div class="device-card-actions"><button type="button" class="device-history" data-edit-device="'+esc(d.No)+'">调整档案</button><button type="button" class="device-history" data-device-records="'+esc(d.No)+'">查看记录</button></div></div></article>';
+    }).join("")||'<p class="workflow-empty">未找到符合条件的设备。</p>';
+    node.querySelectorAll("[data-edit-device]").forEach(b=>b.onclick=()=>{
+      const select=$("#equipmentEditDevice");select.value=b.dataset.editDevice;select.dispatchEvent(new Event("change"));
+      $("#equipmentEditFeedback").textContent="";$("#equipmentEditDialog").showModal();
+    });
+    node.querySelectorAll("[data-device-records]").forEach(b=>b.onclick=()=>openDeviceRecords(b.dataset.deviceRecords));
+  }
+  function openDeviceRecords(no){
+    const d=devices.find(x=>x.No===no);
+    $("#equipmentRecordsTitle").textContent=(d?.Name||no)+" · 设备记录";
+    const bookings=managementData.reservations.filter(r=>r.device_no===no),windows=managementData.maintenance.filter(r=>r.device_no===no);
+    const html=bookings.map(r=>'<article class="compact-record"><div><strong>'+esc(r.owner_name||window.AuthService.accountName(r.owner_id))+'</strong><span>'+esc(labels[r.status]||r.status)+'</span></div><p>'+esc(dateTime(r.starts_at)+' — '+dateTime(r.ends_at))+'</p><small>'+esc(r.purpose||"设备预约")+'</small></article>').concat(windows.map(r=>'<article class="compact-record"><div><strong>维护安排</strong><span>'+esc(r.date)+'</span></div><p>'+esc(r.note)+'</p></article>'));
+    $("#equipmentRecordsList").innerHTML=html.join("")||'<p class="workflow-empty">暂无预约或维护记录。</p>';
+    $("#equipmentCourseHistory").onclick=()=>{$("#equipmentRecordsDialog").close();document.dispatchEvent(new CustomEvent("device:history",{detail:no}));};
+    $("#equipmentRecordsDialog").showModal();
+  }
+  async function renderEquipmentManagement(){
     if(identity?.role!=="admin")return;
-    const status={available:"开放预约",maintenance:"维护中",disabled:"暂停使用",unknown:"待确认"};
-    node.innerHTML=devices.map(d=>{
-      const bookings=reservations.filter(r=>r.device_no===d.No), windows=maintenance.filter(r=>r.device_no===d.No);
-      return '<article class="equipment-management-card"><header><div><strong>'+esc(d.Name)+'</strong><small>'+esc(d.No)+' · '+esc(status[d.status]||"待确认")+'</small></div><button type="button" class="secondary-button" data-edit-device="'+esc(d.No)+'">调整档案</button></header><dl><div><dt>位置</dt><dd>'+esc(d.location||"未登记")+'</dd></div><div><dt>型号</dt><dd>'+esc(d.model||"未登记")+'</dd></div><div><dt>开放时段</dt><dd>'+esc(d.availableTime||"未设置")+'</dd></div><div><dt>最长借用</dt><dd>'+esc(d.maxDurationMinutes||"—")+' 分钟</dd></div></dl><details><summary>预约与维护记录</summary>'+bookings.map(r=>'<p>'+esc(r.date+' '+r.start_time+'—'+r.end_time+' · '+r.owner_name)+'</p>').join("")+windows.map(r=>'<p>'+esc(r.date+' · 维护 · '+r.note)+'</p>').join("")+(!bookings.length&&!windows.length?'<p>暂无本机记录</p>':"")+'<button type="button" class="text-button" data-device-history="'+esc(d.No)+'">查看课程登记历史</button></details></article>';
-    }).join("")||'<p>暂无设备</p>';
-    node.querySelectorAll("[data-edit-device]").forEach(b=>b.onclick=()=>{const select=$("#equipmentEditDevice");select.value=b.dataset.editDevice;select.dispatchEvent(new Event("change"));select.scrollIntoView({block:"center",behavior:"smooth"});});
-    node.querySelectorAll("[data-device-history]").forEach(b=>b.onclick=()=>document.dispatchEvent(new CustomEvent("device:history",{detail:b.dataset.deviceHistory})));
+    const request=++managementRequest,uid=identity.id;
+    renderManagementCards();
+    const [maintenance,reservations]=await Promise.all([window.AuthService.rest("maintenance_windows"),window.AuthService.rest("reservations")]);
+    if(request!==managementRequest||identity?.id!==uid)return;
+    managementData={maintenance,reservations};
   }
   async function rows(table,query={}){return window.AuthService.rest(table,{query:{select:"*",order:"created_at.desc",...query}});}
   function dateTime(value){return new Date(value).toLocaleString("zh-CN",{hour12:false});}
@@ -66,7 +97,7 @@
       node.innerHTML=data.length?data.map(r=>{
         const d=devices.find(x=>x.No===r.device_no); const own=r.owner_id===identity.id;
         const device=d?d.Name:r.device_no;
-        const coordination=own&&["pending","confirmed"].includes(r.status)?'<button type="button" class="text-button" data-coordination="'+esc(r.id)+'" data-allow="'+String(!r.allow_coordination)+'">'+(r.allow_coordination?"关闭协调":"开放协调")+'</button>':"";
+        const coordination=own&&r.status==="confirmed"&&["course","demo_coordination"].includes(r.source)&&new Date(r.ends_at)>new Date()?'<button type="button" class="text-button" data-coordination="'+esc(r.id)+'" data-allow="'+String(!r.allow_coordination)+'">'+(r.allow_coordination?"关闭协调":"开放协调")+'</button>':"";
         const buttons=(identity.role==="admin"&&r.status==="pending"?'<button type="button" class="text-button" data-reservation-state="confirmed" data-reservation="'+r.id+'">确认预约</button>':'')+(own&&r.source!=="course"&&["pending","confirmed"].includes(r.status)?'<button type="button" class="text-button" data-reservation-state="cancelled" data-reservation="'+r.id+'">取消预约</button>':'');
         return '<article class="workflow-reservation"><div class="workflow-reservation-top"><span class="workflow-status">'+esc(labels[r.status]||r.status)+'</span><time>'+esc(dateTime(r.created_at))+'</time></div><div class="workflow-reservation-main"><h4>'+esc(device)+'</h4><span>'+esc(r.device_no)+'</span></div><div class="workflow-reservation-meta"><span>'+esc(dateTime(r.starts_at))+ (' — '+esc(dateTime(r.ends_at))+(r.duration_minutes?" · "+r.duration_minutes+" 分钟":""))+'</span><strong>'+esc(own?"我的预约":(r.owner_name||window.AuthService.accountName(r.owner_id)))+'</strong></div><p class="reservation-purpose">用途：'+esc(r.purpose)+'</p><div class="reservation-actions">'+buttons+coordination+'</div></article>';
       }).join(""):'<p class="workflow-empty">暂无预约记录。</p>';
@@ -114,20 +145,26 @@
     const node=$("#openCoordinationList");if(!node||!identity?.id)return;
     try{const from=new Date().toISOString(),to=new Date(Date.now()+14*86400000).toISOString();const data=await window.AuthService.rest("rpc/reservation_slots",{method:"POST",body:{p_from:from,p_to:to}});
       const rows=(data||[]).filter(r=>r.allow_coordination&&!r.is_mine);
-      node.innerHTML=rows.slice(0,8).map(r=>'<article class="open-slot-card"><div><span class="workflow-status status-confirmed">可沟通</span><h4>'+esc(devices.find(d=>d.No===r.device_no)?.Name||r.device_no)+'</h4><p>'+esc(dateTime(r.starts_at))+' · '+esc(new Date(r.starts_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false})+'—'+new Date(r.ends_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</p><small>'+esc(r.owner_name||"校园用户")+'</small></div><button type="button" class="secondary-button" data-open-chat="'+esc(r.reservation_id)+'">联系预约者</button></article>').join("")||'<p class="workflow-empty">未来两周没有开放沟通的预约。</p>';
-      $$('[data-open-chat]').forEach(b=>b.addEventListener("click",()=>{const dlg=$("#contactDialog");$("#contactTitle").textContent="预约沟通";$("#contactStatusText").textContent="正在打开安全会话…";$("#chatThread").innerHTML='<p class="chat-empty">正在读取消息…</p>';dlg.showModal();window.AuthService.startChat(b.dataset.openChat).then(()=>{ $("#contactStatusText").textContent="此对话仅对该预约的参与者开放。";clearInterval(window.chatRefreshTimer);window.chatRefreshTimer=setInterval(()=>window.AuthService.refreshChat(window.currentConversationId),4000);}).catch(e=>$("#chatThread").innerHTML='<p class="chat-empty">'+esc(e.message)+'</p>');}));
+      node.innerHTML=rows.slice(0,8).map(r=>'<article class="open-slot-card"><div><span class="workflow-status status-confirmed">可沟通</span><h4>'+esc(devices.find(d=>d.No===r.device_no)?.Name||r.device_no)+'</h4><p>'+esc(dateTime(r.starts_at))+' · '+esc(new Date(r.starts_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false})+'—'+new Date(r.ends_at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false}))+'</p><small>'+esc((r.owner_name||"校园用户")+(r.source==="demo_coordination"?" · 演示预约":""))+'</small></div><button type="button" class="secondary-button" data-open-chat="'+esc(r.reservation_id)+'">联系预约者</button></article>').join("")||'<p class="workflow-empty">未来两周没有开放沟通的预约。</p>';
+      $$('[data-open-chat]').forEach(b=>b.addEventListener("click",async()=>{b.disabled=true;try{await window.AuthService.startChat(b.dataset.openChat);}catch(e){feedback("打开会话失败："+e.message,true);}finally{b.disabled=false;}}));
     }catch(e){node.innerHTML='<p class="workflow-empty">预约沟通暂不可用：'+esc(e.message)+'</p>';}
   }
-  async function refresh(){if(!identity?.id)return; await Promise.all([loadReservations(),loadIssues(),loadMaintenance(),loadAnnouncements(),loadWaitlist(),loadCoordination()]);}
+  async function refresh(){if(!identity?.id)return; await Promise.all([loadReservations(),loadIssues(),loadMaintenance(),loadAnnouncements(),loadWaitlist(),loadCoordination(),renderEquipmentManagement().catch(e=>feedback("设备记录读取失败："+e.message,true))]);}
   function bind(){
+    $$("[data-admin-tab]").forEach(b=>b.addEventListener("click",()=>switchAdminTab(b.dataset.adminTab)));
+    $("#adminEquipmentSearch").addEventListener("input",()=>{adminPage=1;renderManagementCards();});
+    $("#adminEquipmentPrev").addEventListener("click",()=>{adminPage=Math.max(1,adminPage-1);renderManagementCards();});
+    $("#adminEquipmentNext").addEventListener("click",()=>{adminPage++;renderManagementCards();});
+    $$("[data-close-dialog]").forEach(b=>b.addEventListener("click",()=>$("#"+b.dataset.closeDialog).close()));
+
     $("#issueForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!identity?.id){feedback("请先登录。",true);return;}const button=e.currentTarget.querySelector("button[type=submit]");button.disabled=true;try{await window.AuthService.rest("issues",{method:"POST",body:{device_no:$("#issueDevice").value,reported_by:identity.id,description:"["+$("#issueType").value+"] "+$("#issueDescription").value.trim()},prefer:"return=representation"});$("#issueDescription").value="";await refresh();feedback("报修已提交，管理员可以查看并跟进。");}catch(err){feedback("提交失败："+err.message,true);}finally{button.disabled=false;}});
-    $("#equipmentEditForm")?.addEventListener("submit",async e=>{e.preventDefault();if(identity?.role!=="admin")return;const id=$("#equipmentEditDevice").value;const duration=$("#equipmentDuration").value;const start=$("#equipmentStart").value,end=$("#equipmentEnd").value;if(!start||!end||start>=end){feedback("关闭时间必须晚于开放时间。",true);return;}try{await window.AuthService.rest("equipment",{method:"PATCH",query:{device_no:"eq."+id},body:{category:$("#equipmentCategory").value.trim()||null,location:$("#equipmentLocation").value.trim()||null,model:$("#equipmentModel").value.trim()||null,status:$("#equipmentStatus").value,open_hours:$("#equipmentDays").value+" "+start+"—"+end,max_duration_minutes:duration?Number(duration):null,status_note:$("#equipmentStatusNote").value.trim()||null,description:$("#equipmentDescription").value.trim()||null},prefer:"return=representation"});feedback("设备档案已保存。");document.dispatchEvent(new Event("workflow:update"));await refresh();}catch(err){feedback("保存失败："+err.message,true);}});
+    $("#equipmentEditForm")?.addEventListener("submit",async e=>{e.preventDefault();if(identity?.role!=="admin")return;const id=$("#equipmentEditDevice").value;const duration=$("#equipmentDuration").value;const start=$("#equipmentStart").value,end=$("#equipmentEnd").value;if(!start||!end||start>=end){$("#equipmentEditFeedback").textContent="关闭时间必须晚于开放时间。";return;}try{await window.AuthService.rest("equipment",{method:"PATCH",query:{device_no:"eq."+id},body:{category:$("#equipmentCategory").value.trim()||null,location:$("#equipmentLocation").value.trim()||null,model:$("#equipmentModel").value.trim()||null,status:$("#equipmentStatus").value,open_hours:$("#equipmentDays").value+" "+start+"—"+end,max_duration_minutes:duration?Number(duration):null,status_note:$("#equipmentStatusNote").value.trim()||null,description:$("#equipmentDescription").value.trim()||null},prefer:"return=representation"});$("#equipmentEditDialog").close();feedback("设备档案已保存。");document.dispatchEvent(new Event("workflow:update"));await refresh();}catch(err){$("#equipmentEditFeedback").textContent="保存失败："+err.message;}});
     $("#maintenanceForm")?.addEventListener("submit",async e=>{e.preventDefault();if(identity?.role!=="admin")return;const day=$("#maintenanceDate").value;const start=new Date(day+"T00:00:00");const end=new Date(day+"T23:59:59");try{await window.AuthService.rest("maintenance_windows",{method:"POST",body:{device_no:$("#maintenanceDevice").value,date:day,starts_at:start.toISOString(),ends_at:end.toISOString(),note:$("#maintenanceNote").value.trim(),created_by:identity.id}});$("#maintenanceNote").value="";await refresh();feedback("维护安排已发布。");document.dispatchEvent(new Event("workflow:update"));}catch(err){feedback("发布失败："+err.message,true);}});
     $("#noticeForm")?.addEventListener("submit",async e=>{e.preventDefault();if(identity?.role!=="admin")return;const select=$("#noticeCategory");const type=category[select.value]||select.value;try{await window.AuthService.rest("announcements",{method:"POST",body:{title:$("#noticeTitle").value.trim(),body:$("#noticeBody").value.trim(),category:type,created_by:identity.id}});e.currentTarget.reset();await refresh();feedback("公告已发布。");}catch(err){feedback("发布失败："+err.message,true);}});
     $("#joinWaitlist")?.addEventListener("click",async()=>{const device=$("#waitlistDevice").value,day=$("#waitlistDate").value;if(!identity?.id){feedback("请先登录。",true);return;}if(!device||!day){feedback("请选择设备和日期。",true);return;}if(day<window.CourseApi.dateKey(new Date())){feedback("该日期已过期。",true);return;}try{await window.AuthService.rest("waitlist",{method:"POST",body:{owner_id:identity.id,device_no:device,preferred_date:day},prefer:"return=representation"});await loadWaitlist();feedback("已加入候补名单。");}catch(e){feedback(e.message.includes("duplicate")?"该设备和日期已经在候补名单中。":"加入失败："+e.message,true);}});
     $$("[data-reservation-filter]").forEach(b=>b.addEventListener("click",()=>{ $$("[data-reservation-filter]").forEach(x=>x.classList.toggle("is-active",x===b)); const active=b.dataset.reservationFilter; $$("#workflowReservations .workflow-reservation").forEach(card=>{const done=["已完成","已取消"].includes(card.querySelector(".workflow-status")?.textContent);card.hidden=active==="active"?done:active==="done"?!done:false;});}));
   }
   document.addEventListener("DOMContentLoaded",()=>{bind();resetGuest();document.addEventListener("click",e=>{if(e.target.closest("[data-account-entry]")){$("#logoutButton").click();e.stopPropagation();}});});
-  window.CloudWorkflow=Object.freeze({setContext(user){setContext(user);if(user?.role==="admin")renderEquipmentManagement().catch(e=>feedback(e.message,true));},setDevices(value){devices=value||[];deviceOptions();},refresh});
+  window.CloudWorkflow=Object.freeze({deviceName(no){return devices.find(d=>String(d.No)===String(no))?.Name||no;},setContext(user){setContext(user);managementRequest++;managementData={maintenance:[],reservations:[]};adminPage=1;$("#adminEquipmentSearch").value="";switchAdminTab("catalog");if(user?.role==="admin")renderEquipmentManagement().catch(e=>feedback(e.message,true));},setDevices(value){devices=value||[];deviceOptions();},refresh});
 })();
 

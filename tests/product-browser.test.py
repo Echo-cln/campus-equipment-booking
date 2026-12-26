@@ -19,6 +19,8 @@ user = {"id":"u1","email":"student1","displayName":"林知远","role":"user"}
 admin = {"id":"a1","email":"admin","displayName":"设备管理员","role":"admin"}
 session = None
 metadata=[]
+inbox_row=dict(id="test-conversation",other_name="陈雨桐",device_no="D-01",date=future,start_time="10:00",end_time="12:00",unread=1,last_message="可以协调使用时间吗？",updated_at=future+"T09:00:00")
+thread_rows=[dict(sender_id="u2",sender_name="陈雨桐",body=inbox_row["last_message"],created_at=inbox_row["updated_at"])]
 offline = False
 conflict = False
 
@@ -71,6 +73,17 @@ try:
                 session=None;data={}
             elif path.endswith("/local-domain"):
                 data=metadata if body["table"]=="booking_metadata" else []
+            elif path.endswith("/local-messaging"):
+                action=body["action"]
+                if action=="inbox":data=[inbox_row] if session and session["id"]=="u1" else []
+                elif action=="thread":
+                    inbox_row["unread"]=0
+                    data=dict(conversation=inbox_row,messages=thread_rows)
+                elif action=="send":
+                    thread_rows.append(dict(sender_id=session["id"],sender_name=session["displayName"],body=body["body"],created_at=future+"T09:01:00"))
+                    data=thread_rows[-1]
+                elif action=="slots":data=[]
+                else:data={}
             elif path.endswith("/local-booking"):
                 if conflict:
                     data={"error":"日期已被占用","conflicts":[future]};status=409
@@ -83,7 +96,7 @@ try:
                     data={"items":[]}
             else:raise AssertionError(path)
             route.fulfill(status=status,content_type="application/json",body=json.dumps(data))
-        for pattern in ("**/local-auth/**","**/local-domain","**/local-booking"):page.route(pattern,local)
+        for pattern in ("**/local-auth/**","**/local-domain","**/local-booking","**/local-messaging"):page.route(pattern,local)
         page.goto("http://127.0.0.1:5500")
         expect(page.locator("#loginScreen")).to_be_visible()
         expect(page.locator("#guestEntry")).to_have_count(0)
@@ -96,6 +109,16 @@ try:
         expect(page.locator("#deviceCount")).to_have_text("8 件设备")
         expect(page.locator("#usageRows")).to_contain_text("D-01")
         expect(page.locator("#loginScreen")).to_be_hidden()
+        expect(page.locator("#messageUnread")).to_have_text("1")
+        page.locator("#messageBell").click()
+        expect(page.locator("#messageInboxList")).to_contain_text("陈雨桐")
+        page.locator("#messageInboxList button").click()
+        expect(page.locator("#chatThread")).to_contain_text("可以协调使用时间吗？")
+        page.locator("#chatMessage").fill("可以，明天沟通。")
+        page.locator("#chatForm button").click()
+        expect(page.locator("#chatThread")).to_contain_text("可以，明天沟通。")
+        expect(page.locator("#messageUnread")).to_be_hidden()
+        page.locator("#closeContactDialog").click()
         expect(page.locator(".calendar-day.has-booking")).to_have_count(1)
         page.locator('[data-view="week"]').click()
         expect(page.locator(".calendar-day")).to_have_count(7)
@@ -134,7 +157,19 @@ try:
         expect(page.locator("#selectedUsageTotal")).to_have_text("36")
         expect(page.locator("#exportStats")).to_be_enabled()
         expect(page.locator("#adminAccountButton")).to_have_count(0)
-        expect(page.locator("#adminAccountRecords .compact-record")).to_have_count(11)
+        expect(page.locator("#adminAccountRecords .compact-record")).to_have_count(9)
+        page.locator("#adminServicesNav").click()
+        expect(page.locator("#adminCatalogPane")).to_be_visible()
+        expect(page.locator("#adminEquipmentList .device-card")).to_have_count(8)
+        expect(page.locator("#adminOperationsPane")).to_be_hidden()
+        page.locator("[data-edit-device='D-01']").click()
+        expect(page.locator("#equipmentEditDialog")).to_be_visible()
+        expect(page.locator("#equipmentEditDevice")).to_have_value("D-01")
+        page.locator("[data-close-dialog='equipmentEditDialog']").click()
+        page.locator("[data-admin-tab='operations']").click()
+        expect(page.locator("#adminCatalogPane")).to_be_hidden()
+        expect(page.locator("#adminOperationsPane")).to_be_visible()
+        page.locator("#adminNavLink").click()
         page.locator("#clearSelection").click()
         page.locator(".admin-device-row input").first.check()
         page.locator("#statsNext").click()

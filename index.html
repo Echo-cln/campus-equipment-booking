@@ -7,14 +7,14 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=20261226m" />
-  <script src="config.js?v=20261226m"></script>
-  <script src="course-api.js?v=20261226m" defer></script>
-  <script src="auth-service.js?v=20261226m" defer></script>
-  <script src="cloud-service.js?v=20261226m" defer></script>
-  <script src="cloud-workflow.js?v=20261226m" defer></script>
-  <script src="app.js?v=20261226m" defer></script>
-  <script src="select-menu.js?v=20261226m" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226n" />
+  <script src="config.js?v=20261226n"></script>
+  <script src="course-api.js?v=20261226n" defer></script>
+  <script src="auth-service.js?v=20261226n" defer></script>
+  <script src="cloud-service.js?v=20261226n" defer></script>
+  <script src="cloud-workflow.js?v=20261226n" defer></script>
+  <script src="app.js?v=20261226n" defer></script>
+  <script src="select-menu.js?v=20261226n" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -75,6 +75,7 @@
         <button class="server-status" id="serverStatus" type="button" title="连接状态">
           <span class="status-dot"></span><span class="status-label">连接中</span>
         </button>
+        <button type="button" id="messageBell" class="message-bell" aria-label="消息中心" title="消息中心" hidden><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span id="messageUnread" class="message-unread" hidden>0</span></button>
         <button class="logout-button" id="logoutButton" type="button">账号登录</button>
       </div>
     </header>
@@ -230,10 +231,9 @@
         </div>
         <section class="service-card coordination-board" aria-labelledby="coordinationBoardTitle"><div class="service-card-heading"><div><h3 id="coordinationBoardTitle">预约协调</h3></div></div><div id="openCoordinationList" class="coordination-board-list"><p class="workflow-empty">暂无开放协调的预约。</p></div></section>
         <section class="service-card admin-service" id="adminService" hidden aria-label="管理员设备服务工作台">
-          <div class="service-card-heading"><div><h3>设备管理</h3><p></p></div><span class="local-badge">管理员权限</span></div>
-          <section class="equipment-overview"><h4>设备状态与记录</h4><div id="adminEquipmentList" class="equipment-management-list"></div></section>
-          <div class="admin-service-grid">
-            <section><h4>设备档案</h4><form id="equipmentEditForm" class="workflow-form compact-form"><label for="equipmentEditDevice">设备</label><select id="equipmentEditDevice" required><option value="">选择设备</option></select><label for="equipmentCategory">类别</label><input id="equipmentCategory" maxlength="60" placeholder="如：影像设备"><label for="equipmentLocation">存放位置</label><input id="equipmentLocation" maxlength="120" placeholder="楼宇、房间或柜号"><label for="equipmentModel">品牌与型号</label><input id="equipmentModel" maxlength="120"><label for="equipmentStatus">设备状态</label><select id="equipmentStatus"><option value="available">开放预约</option><option value="maintenance">维护中</option><option value="disabled">暂停使用</option><option value="unknown">待确认</option></select><label for="equipmentDays">开放日期</label><select id="equipmentDays"><option>工作日</option><option>每天</option><option>周末</option></select><div class="equipment-time-fields"><div><label for="equipmentStart">开放时间</label><input id="equipmentStart" type="time" required></div><div><label for="equipmentEnd">关闭时间</label><input id="equipmentEnd" type="time" required></div></div><label for="equipmentDuration">单次最长借用（分钟）</label><select id="equipmentDuration" required><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="90">90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option><option value="240">240 分钟</option><option value="480">480 分钟</option></select><label for="equipmentStatusNote">状态备注</label><input id="equipmentStatusNote" maxlength="160" placeholder="可留空"><label for="equipmentDescription">设备说明</label><textarea id="equipmentDescription" rows="3" maxlength="500"></textarea><button class="secondary-button" type="submit">保存档案</button></form></section>
+          <div class="admin-subnav" role="tablist" aria-label="设备服务管理"><button type="button" data-admin-tab="catalog" role="tab" aria-selected="true" aria-controls="adminCatalogPane">设备一览</button><button type="button" data-admin-tab="operations" role="tab" aria-selected="false" aria-controls="adminOperationsPane">维护与服务</button></div>
+          <section class="equipment-overview" id="adminCatalogPane" role="tabpanel"><div class="admin-catalog-toolbar"><label class="sr-only" for="adminEquipmentSearch">搜索设备</label><input id="adminEquipmentSearch" type="search" placeholder="搜索设备名称、编号或类别"><span id="adminEquipmentCount"></span></div><div id="adminEquipmentList" class="equipment-management-list"></div><div class="admin-catalog-pagination"><button class="secondary-button" id="adminEquipmentPrev" type="button">上一页</button><span id="adminEquipmentPage"></span><button class="secondary-button" id="adminEquipmentNext" type="button">下一页</button></div></section>
+          <div class="admin-service-grid" id="adminOperationsPane" role="tabpanel" hidden>
             <section><h4>待处理的问题记录</h4><div id="adminIssueList" class="workflow-list"><p class="workflow-empty">暂无问题记录。</p></div></section>
             <section><h4>维护安排</h4><form id="maintenanceForm" class="workflow-form compact-form"><label for="maintenanceDevice">设备</label><select id="maintenanceDevice" required><option value="">选择设备</option></select><label for="maintenanceDate">维护日期</label><input id="maintenanceDate" type="date" required><label for="maintenanceNote">维护内容</label><input id="maintenanceNote" maxlength="120" required placeholder="例：更换电池并进行安全检查"><button class="secondary-button" type="submit">发布维护安排</button></form><div id="maintenanceList" class="compact-record-list"></div></section>
             <section><h4>发布项目公告</h4><form id="noticeForm" class="workflow-form compact-form"><label for="noticeCategory">公告类型</label><select id="noticeCategory"><option>设备维护</option><option>设备故障</option><option>使用提醒</option><option>项目更新</option></select><label for="noticeTitle">标题</label><input id="noticeTitle" maxlength="60" required placeholder="写清楚对使用者的影响"><label for="noticeBody">公告内容</label><textarea id="noticeBody" rows="3" maxlength="240" required placeholder="说明涉及设备、时间和处理进度"></textarea><button class="secondary-button" type="submit">发布公告</button></form><div id="adminNoticeList" class="compact-record-list"></div></section>
@@ -291,16 +291,19 @@
     <div class="detail-status-note" id="deviceDetailNote"></div>
     <div class="dialog-actions"><button type="button" class="secondary-button" id="detailContactButton">预约协调</button><button type="button" class="secondary-button" id="detailHistoryButton">查看登记历史</button><button type="button" class="primary-button" id="detailReserveButton">预约这件设备</button></div>
   </dialog>
+  <dialog class="device-detail-dialog equipment-editor-dialog" id="equipmentEditDialog" aria-labelledby="equipmentEditTitle"><form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭设备档案">×</button></form><h2 id="equipmentEditTitle">调整设备档案</h2><form id="equipmentEditForm" class="workflow-form compact-form"><label for="equipmentEditDevice">设备</label><select id="equipmentEditDevice" required><option value="">选择设备</option></select><label for="equipmentCategory">类别</label><input id="equipmentCategory" maxlength="60" placeholder="如：影像设备"><label for="equipmentLocation">存放位置</label><input id="equipmentLocation" maxlength="120" placeholder="楼宇、房间或柜号"><label for="equipmentModel">品牌与型号</label><input id="equipmentModel" maxlength="120"><label for="equipmentStatus">设备状态</label><select id="equipmentStatus"><option value="available">开放预约</option><option value="maintenance">维护中</option><option value="disabled">暂停使用</option><option value="unknown">待确认</option></select><label for="equipmentDays">开放日期</label><select id="equipmentDays"><option>工作日</option><option>每天</option><option>周末</option></select><div class="equipment-time-fields"><div><label for="equipmentStart">开放时间</label><input id="equipmentStart" type="time" required></div><div><label for="equipmentEnd">关闭时间</label><input id="equipmentEnd" type="time" required></div></div><label for="equipmentDuration">单次最长借用（分钟）</label><select id="equipmentDuration" required><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="90">90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option><option value="240">240 分钟</option><option value="480">480 分钟</option></select><label for="equipmentStatusNote">状态备注</label><input id="equipmentStatusNote" maxlength="160" placeholder="可留空"><label for="equipmentDescription">设备说明</label><textarea id="equipmentDescription" rows="3" maxlength="500"></textarea><p id="equipmentEditFeedback" class="dialog-intro" role="status"></p><div class="dialog-actions"><button class="secondary-button" type="button" data-close-dialog="equipmentEditDialog">取消</button><button class="primary-button" type="submit">保存档案</button></div></form></dialog>
+  <dialog class="device-detail-dialog" id="equipmentRecordsDialog" aria-labelledby="equipmentRecordsTitle"><form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭记录">×</button></form><h2 id="equipmentRecordsTitle">设备记录</h2><div id="equipmentRecordsList" class="compact-record-list"></div><div class="dialog-actions"><button type="button" class="secondary-button" id="equipmentCourseHistory">查看课程登记历史</button></div></dialog>
+  <dialog class="device-detail-dialog inbox-dialog" id="messageInbox" aria-labelledby="messageInboxTitle"><form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭消息中心">×</button></form><h2 id="messageInboxTitle">消息中心</h2><div id="messageInboxList" class="inbox-list" aria-live="polite"><p class="workflow-empty">暂无消息。</p></div></dialog>
   <dialog class="device-detail-dialog contact-dialog" id="contactDialog" aria-labelledby="contactTitle">
     <form method="dialog" class="dialog-close-form"><button class="icon-button close-dialog" aria-label="关闭沟通说明">×</button></form>
     <h2 id="contactTitle">沟通与使用协调</h2>
-    <p class="dialog-intro" id="contactStatusText"></p>
+    <p class="dialog-intro" id="contactStatusText"></p><button type="button" id="chatBackToInbox" class="text-button">返回消息中心</button>
     <div class="chat-panel" aria-label="预约沟通窗口">
       <div class="chat-thread" id="chatThread" aria-live="polite"><p class="chat-empty">选择一条预约沟通后查看消息。</p></div>
       <form class="chat-composer" id="chatForm"><label class="sr-only" for="chatMessage">消息内容</label><textarea id="chatMessage" rows="2" maxlength="1000" placeholder="写下消息…" required></textarea><button type="submit" class="primary-button">发送</button></form>
       <p class="chat-privacy-note" id="chatPrivacyNote">请勿在消息中发送密码、验证码等敏感信息。</p>
     </div>
-    <div class="dialog-actions"><button type="button" class="primary-button" id="closeContactDialog">知道了</button></div>
+    <div class="dialog-actions"><button type="button" class="primary-button" id="closeContactDialog">关闭</button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>

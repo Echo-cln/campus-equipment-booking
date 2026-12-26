@@ -53,10 +53,10 @@ class CourseFixture(BaseHTTPRequestHandler):
 
 
 opener=build_opener(HTTPCookieProcessor(CookieJar()))
-def request(path, data=None):
+def request(path, data=None, client=None):
     payload = json.dumps(data).encode() if data is not None else None
     req = Request(BASE + path, data=payload, headers={"Content-Type": "application/json"})
-    with opener.open(req, timeout=15) as res:
+    with (client or opener).open(req, timeout=15) as res:
         return json.loads(res.read())
 
 
@@ -110,6 +110,47 @@ def run():
         assert request("/local-domain",dict(table="booking_metadata",method="GET"))[0]["owner_name"]=="新用户"
         fails("/local-booking",data,409)
         fails("/course-api/regDevice?No=D-01&UseDates="+DAY,None,403)
+        # Independent browser sessions: owner, requester and unrelated third account.
+        owner=opener
+        requester=build_opener(HTTPCookieProcessor(CookieJar()))
+        outsider=build_opener(HTTPCookieProcessor(CookieJar()))
+        student=next(a for a in accounts if a["id"]=="u2")
+        third=next(a for a in accounts if a["id"]=="u3")
+        request("/local-auth/login",student,requester)
+        request("/local-auth/login",third,outsider)
+        def chat(client,action,**args):
+            return request("/local-messaging",dict(action=action,**args),client)
+        rid=result["items"][0]["id"]
+        chat(owner,"coordination",reservation_id=rid,allow=True)
+        assert any(r["id"]==rid for r in chat(requester,"slots"))
+        c=chat(requester,"start",reservation_id=rid)
+        cid=c["id"]
+        assert cid==chat(requester,"start",reservation_id=rid)["id"]
+        chat(requester,"send",conversation_id=cid,body="可以调整预约吗？",sender_id="u3")
+        assert chat(owner,"inbox")[0]["unread"]==1
+        assert chat(outsider,"inbox")==[]
+        try: chat(outsider,"thread",conversation_id=cid)
+        except HTTPError as e: assert e.code==403
+        else: raise AssertionError("Outsider must not see messages")
+        try: chat(outsider,"send",conversation_id=cid,body="test")
+        except HTTPError as e: assert e.code==403
+        else: raise AssertionError("Outsider must not send")
+        assert chat(owner,"thread",conversation_id=cid)["messages"][0]["sender_id"]=="u2"
+        assert chat(owner,"inbox")[0]["unread"]==0
+        chat(owner,"send",conversation_id=cid,body="可以，明天沟通。")
+        assert chat(requester,"inbox")[0]["unread"]==1
+        assert len(chat(requester,"thread",conversation_id=cid)["messages"])==2
+        chat(owner,"coordination",reservation_id=rid,allow=False)
+        assert not any(r["id"]==rid for r in chat(outsider,"slots"))
+        # Demo slots are server-owned and do not change course registrations.
+        demo=next(r for r in chat(outsider,"slots") if r["source"]=="demo_coordination")
+        dc=chat(outsider,"start",reservation_id=demo["id"])
+        chat(outsider,"send",conversation_id=dc["id"],body="演示协调测试")
+        demo_owner=build_opener(HTTPCookieProcessor(CookieJar()))
+        request("/local-auth/login",next(a for a in accounts if a["id"]==demo["owner_id"]),demo_owner)
+        assert any(r["id"]==dc["id"] and r["unread"]==1 for r in chat(demo_owner,"inbox"))
+        assert len(REGISTRATIONS)==1
+        print("PASS: independent account messaging, unread/read, reply, participant isolation, shared demo slots")
         fixture.shutdown()
         fixture.server_close()
         try:

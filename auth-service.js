@@ -73,7 +73,7 @@
   }
   function dispatch(user){document.dispatchEvent(new CustomEvent("auth:session",{detail:user}));}
   function seed(devices){
-    const db=read();if(!devices.length||(db.seeded&&db.coordinationSeeded))return;
+    const db=read();if(!devices.length||db.seeded)return;
     const now=new Date(), day=now.getDate();
     const purposes=[["课程模型打印","结构件尺寸验证","课程方案展示"],["算法实验计算","项目数据分析","实验报告整理"],["影像采集","作品画面校验","项目素材整理"]];
     if(!db.seeded)for(let i=0;i<3;i++)for(let j=0;j<3;j++){
@@ -81,15 +81,6 @@
       const date=new Date(now.getFullYear(),now.getMonth(),Math.max(1,day-1-i*3-j),9+j,0,0);
       const end=new Date(date.getTime()+3600000);
       db.reservations.push({id:"seed-"+i+"-"+j,owner_id:"u"+(i+1),device_no:String(d.No),starts_at:date.toISOString(),ends_at:end.toISOString(),purpose:purposes[i][j],status:"completed",allow_coordination:false,created_at:date.toISOString()});
-    }
-    // Add upcoming local account reservations once, including on existing installations.
-    if(!db.coordinationSeeded){
-      for(let i=0;i<2;i++){
-        const d=devices[i%devices.length],start=new Date(now.getFullYear(),now.getMonth(),day+i+1,10+i*4,0,0);
-        const end=new Date(start.getTime()+2*3600000);
-        db.reservations.push({id:"coordination-"+i,owner_id:"u"+(i+1),device_no:String(d.No),starts_at:start.toISOString(),ends_at:end.toISOString(),purpose:["课程模型制作，可协商调整使用时段","项目实验，欢迎提前协调设备使用"][i],status:"confirmed",allow_coordination:true,created_at:now.toISOString()});
-      }
-      db.coordinationSeeded=true;
     }
     db.seeded=true;write(db);
   }
@@ -101,10 +92,11 @@
     if(["equipment","maintenance_windows","booking_metadata"].includes(path))return authRequest("/local-domain",{table:path,method,body,query:q});
     if(path==="reservations"&&method==="GET"){
       const records=await authRequest("/local-domain",{table:path,method,body,query:q});
-      db.reservations=[...records,...db.reservations.filter(r=>r.source!=="course")];
+      db.reservations=[...records,...db.reservations.filter(r=>r.source!=="course"&&r.source!=="demo_coordination"&&!String(r.id).startsWith("coordination-"))];
     }
-    if(path==="rpc/reservation_slots")return db.reservations.filter(r=>["confirmed","pending"].includes(r.status)&&(!body.p_from||r.ends_at>=body.p_from)&&(!body.p_to||r.starts_at<=body.p_to)).map(r=>({...r,reservation_id:r.id,is_mine:r.owner_id===identity.id,owner_name:allAccounts(db).find(a=>a.id===r.owner_id)?.displayName}));
-    if(path==="rpc/start_reservation_conversation")return {id:body.target_reservation,conversation_id:body.target_reservation};
+    if(path==="rpc/reservation_slots")return authRequest("/local-messaging",{action:"slots"});
+    if(path==="reservations"&&method==="PATCH"&&Object.hasOwn(body,"allow_coordination"))
+      return authRequest("/local-messaging",{action:"coordination",reservation_id:String(q.id||"").replace(/^eq\./,""),allow:body.allow_coordination});
     if(!["reservations","issues","waitlist","maintenance_windows","announcements","equipment","messages"].includes(path))throw new Error("不支持的记录类型。");
     let rows=db[path];
     const matches=r=>Object.entries(q).every(([k,v])=>!String(v).startsWith("eq.")||String(r[k])===String(v).slice(3));
@@ -150,16 +142,101 @@
   document.addEventListener("DOMContentLoaded",()=>{
     $("#loginForm").addEventListener("submit",submit);
     document.querySelectorAll("[data-auth-action]").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.authAction)));
-    $("#chatForm")?.addEventListener("submit",async e=>{e.preventDefault();const t=$("#chatMessage"),body=t.value.trim();if(!body||!window.currentConversationId)return;await rest("messages",{method:"POST",body:{conversation_id:window.currentConversationId,sender_id:identity.id,body}});t.value="";await renderMessages(window.currentConversationId);});
+    $("#messageBell").addEventListener("click",showInbox);
+    $("#chatBackToInbox").addEventListener("click",()=>{$("#contactDialog").close();showInbox();});
+    $("#contactDialog").addEventListener("close",()=>{currentConversation=null;window.currentConversationId=null;});
+    $("#chatForm").addEventListener("submit",async e=>{
+      e.preventDefault();
+      const input=$("#chatMessage"),body=input.value.trim(),conversation=currentConversation;
+      if(!body||!conversation)return;
+      const button=e.currentTarget.querySelector("button[type=submit]");
+      button.disabled=true;
+      try{
+        await messaging("send",{conversation_id:conversation,body});
+        if(currentConversation===conversation){input.value="";await renderMessages(conversation);}
+        await refreshInbox();
+      }catch(error){$("#contactStatusText").textContent="发送失败："+error.message;}
+      finally{button.disabled=false;}
+    });
   });
-  async function renderMessages(id){
-    const rows=await rest("messages",{query:{conversation_id:"eq."+id}});
-    const thread=$("#chatThread");thread.replaceChildren();
-    if(!rows.length){thread.textContent="还没有消息，可以发送第一条。";return;}
-    for(const r of rows.reverse()){const p=document.createElement("p");p.className="chat-message"+(r.sender_id===identity?.id?" mine":"");p.textContent=r.body;thread.append(p);}thread.scrollTop=thread.scrollHeight;
+  let currentConversation=null, messageTimer=null, messageEpoch=0, polling=false;
+  const messaging=(action,args={})=>authRequest("/local-messaging",{action,...args});
+  function deviceLabel(no){return window.CloudWorkflow?.deviceName?.(no)||no;}
+  function dateLabel(value){return value?new Date(value).toLocaleString("zh-CN",{hour12:false}):"";}
+  function setUnread(rows){
+    const count=rows.reduce((n,r)=>n+Number(r.unread||0),0),badge=$("#messageUnread"),bell=$("#messageBell");
+    badge.hidden=!count;badge.textContent=count>99?"99+":String(count);
+    bell.setAttribute("aria-label",count?"消息中心，"+count+" 条未读":"消息中心");
   }
-  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,showQuickAccounts,authRequest,
+  async function refreshInbox(){
+    if(!identity)return;
+    const epoch=messageEpoch,rows=await messaging("inbox");
+    if(epoch!==messageEpoch||!identity)return;
+    setUnread(rows);
+    if(!$("#messageInbox").open)return;
+    const list=$("#messageInboxList");list.replaceChildren();
+    if(!rows.length){const p=document.createElement("p");p.className="workflow-empty";p.textContent="暂无消息。预约协调中的新消息会显示在这里。";list.append(p);return;}
+    for(const row of rows){
+      const item=document.createElement("article");item.className="inbox-row"+(row.unread?" is-unread":"");
+      const details=document.createElement("div"), heading=document.createElement("strong"), booking=document.createElement("small"), preview=document.createElement("p"), time=document.createElement("small");
+      heading.textContent=row.other_name+(row.unread?" · "+row.unread+" 条未读":"");
+      booking.textContent=deviceLabel(row.device_no)+" · "+row.date+" "+row.start_time+"—"+row.end_time+(row.demo?" · 演示预约":"");
+      preview.textContent=row.last_message;time.textContent=dateLabel(row.updated_at);
+      details.append(heading,booking,preview,time);
+      const button=document.createElement("button");button.type="button";button.className="secondary-button";button.textContent="查看 / 回复";button.addEventListener("click",()=>openConversation(row.id));
+      item.append(details,button);list.append(item);
+    }
+  }
+  function showInbox(){
+    if(!identity)return;
+    const dialog=$("#messageInbox");
+    if(!dialog.open)dialog.showModal();
+    refreshInbox().catch(error=>{$("#messageInboxList").textContent="暂时无法读取消息："+error.message;});
+  }
+  async function renderMessages(id){
+    const epoch=messageEpoch,result=await messaging("thread",{conversation_id:id});
+    if(epoch!==messageEpoch||id!==currentConversation||!$("#contactDialog").open)return;
+    const info=result.conversation,thread=$("#chatThread");
+    $("#contactTitle").textContent="与 "+info.other_name+" 沟通";
+    $("#contactStatusText").textContent=deviceLabel(info.device_no)+" · "+info.date+" "+info.start_time+"—"+info.end_time+(info.demo?" · 演示预约":"");
+    const nearBottom=thread.scrollHeight-thread.scrollTop-thread.clientHeight<50;
+    thread.replaceChildren();
+    if(!result.messages.length){const p=document.createElement("p");p.className="chat-empty";p.textContent="还没有消息，发送第一条协调请求吧。";thread.append(p);}
+    for(const r of result.messages){
+      const mine=r.sender_id===identity?.id, bubble=document.createElement("div"),meta=document.createElement("small"),p=document.createElement("p");
+      bubble.className="message-item"+(mine?" mine":"");meta.textContent=(mine?"我":r.sender_name)+" · "+dateLabel(r.created_at);
+      p.className="chat-message"+(mine?" mine":"");p.textContent=r.body;bubble.append(meta,p);thread.append(bubble);
+    }
+    if(nearBottom)thread.scrollTop=thread.scrollHeight;
+  }
+  async function openConversation(id){
+    if($("#messageInbox").open)$("#messageInbox").close();
+    const dialog=$("#contactDialog");currentConversation=id;window.currentConversationId=id;
+    $("#contactTitle").textContent="预约协调";$("#contactStatusText").textContent="正在读取消息…";$("#chatThread").textContent="";
+    $("#chatMessage").value="";
+    if(!dialog.open)dialog.showModal();
+    try{await renderMessages(id);await refreshInbox();}catch(error){$("#contactStatusText").textContent=error.message;}
+  }
+  async function startChat(reservationId){
+    const epoch=messageEpoch,result=await messaging("start",{reservation_id:reservationId});
+    if(epoch!==messageEpoch||!identity)return;
+    await openConversation(result.id);return result;
+  }
+  function setMessageContext(user){
+    messageEpoch++;clearInterval(messageTimer);currentConversation=null;window.currentConversationId=null;polling=false;
+    for(const id of ["messageInbox","contactDialog"]){const d=$("#"+id);if(d?.open)d.close();}
+    $("#messageInboxList").replaceChildren();$("#chatThread").replaceChildren();$("#chatMessage").value="";
+    $("#messageBell").hidden=!user?.id;setUnread([]);
+    if(!user?.id)return;
+    const poll=async()=>{
+      if(polling||!identity)return;const epoch=messageEpoch;polling=true;
+      try{if(currentConversation&&$("#contactDialog").open&&!document.hidden)await renderMessages(currentConversation);await refreshInbox();}catch{/* Keep last known badge during a temporary interruption. */}
+      finally{if(epoch===messageEpoch)polling=false;}
+    };
+    poll();messageTimer=setInterval(poll,4000);
+  }
+  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,showQuickAccounts,authRequest,setMessageContext,
     accountName(id){return allAccounts(read()).find(a=>a.id===id)?.displayName||"校园用户";},
     get hasSession(){return Boolean(identity);},
-    async startChat(reservationId){window.currentConversationId=reservationId;await renderMessages(reservationId);return {id:reservationId};},refreshChat:renderMessages});
+    startChat,refreshChat:renderMessages});
 })();

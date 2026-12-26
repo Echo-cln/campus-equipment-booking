@@ -187,6 +187,8 @@
     return '<svg viewBox="0 0 180 120" aria-hidden="true"><path d="M39 25h102v76H39z" fill="#596c65"/><path d="M49 34h82v56H49z" fill="#d9d0bb"/><path d="M57 40h66v44H57z" fill="#b9d4cf"/><path d="M68 48h44v5H68zm0 12h44v5H68zm0 12h25v5H68z" fill="#879c8d"/><path d="M30 101h120l-12 9H42z" fill="#796b56"/><circle cx="133" cy="96" r="2" fill="#ffd47f"/><path d="M87 89v12" stroke="#6a665c" stroke-width="4"/><path d="M71 24v-8h39v8" fill="none" stroke="#9b7959" stroke-width="5"/></svg>';
   }
 
+  window.DevicePresentation = Object.freeze({illustration:deviceIllustration,category:deviceCategory});
+
   function filteredDevices() {
     const query = state.search.toLocaleLowerCase();
     const rows = state.allDevices.filter((device) => {
@@ -227,19 +229,19 @@
         '<div class="device-info"><span class="device-kind">' + escapeHtml(deviceCategory(device)) + '</span><div class="device-title-row"><h3 class="device-title">' + escapeHtml(deviceName(device)) + '</h3><span class="device-code">' + escapeHtml(deviceCode(device)) + '</span></div>' +
         '<p class="device-description">' + escapeHtml(deviceDescription(device)) + '</p><div class="device-meta"><span class="usage-count">' + deviceCount(device) + " 次使用</span><span class=\"availability " + statusClass + '">' + escapeHtml(status) + '</span></div><div class="device-card-actions"><button type="button" class="device-history" data-detail="' + escapeHtml(id) + '">设备详情</button><button type="button" class="device-history" data-history="' + escapeHtml(id) + '">查看登记历史</button></div></div></article>';
     }).join("");
-    $$(".device-card").forEach((card) => {
+    container.querySelectorAll(".device-card").forEach((card) => {
       const select = () => selectDevice(card.dataset.device);
       card.addEventListener("click", (event) => {
         if (!event.target.closest("[data-history], [data-detail]")) select();
       });
       card.addEventListener("keydown", (event) => { if ((event.key === "Enter" || event.key === " ") && !event.target.closest("button")) { event.preventDefault(); select(); } });
     });
-    $$("[data-history]").forEach((button) => button.addEventListener("click", (event) => {
+    container.querySelectorAll("[data-history]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
       const device = state.allDevices.find((item) => deviceId(item) === button.dataset.history);
       if (device) { navigate("home"); loadHistory(device); }
     }));
-    $$('[data-detail]').forEach((button) => button.addEventListener("click", (event) => {
+    container.querySelectorAll('[data-detail]').forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
       const device = state.allDevices.find((item) => deviceId(item) === button.dataset.detail);
       if (device) openDeviceDetail(device);
@@ -577,21 +579,6 @@
     $("#detailReserveButton").disabled = demoBlocked || condition.unavailable || !window.Service.online || state.stale || state.selectedDate < dateKey(new Date());
     $("#deviceDetailDialog").showModal();
   }
-  async function openContactDialog(borrower = "", reservationId = "") {
-    $("#contactTitle").textContent = borrower ? "预约沟通 · " + borrower : "预约沟通";
-    $("#contactStatusText").textContent = "正在打开安全会话…";
-    $("#chatThread").innerHTML = '<p class="chat-empty">正在读取消息…</p>';
-    if ($("#deviceDetailDialog").open) $("#deviceDetailDialog").close();
-    $("#contactDialog").showModal();
-    try {
-      if (!reservationId) throw new Error("这条旧登记没有预约平台会话，无法私信。请从账号预约记录发起沟通。");
-      await window.AuthService.startChat(reservationId);
-      $("#contactStatusText").textContent = "此对话仅对该预约的参与者开放。";
-      clearInterval(openContactDialog.refreshTimer);
-      openContactDialog.refreshTimer = setInterval(() => window.AuthService.refreshChat(window.currentConversationId), 4000);
-    } catch (error) { $("#chatThread").innerHTML = '<p class="chat-empty">' + escapeHtml(error.message) + '</p>'; }
-  }
-
   function populateBookingDevices(preferredId=state.selectedDeviceId) {
     const select = $("#bookingDevice");
     if (!select) return;
@@ -903,6 +890,7 @@
     if(["adminPanel","adminServices"].includes(route) && state.role!=="admin")return;
     const routeChanged = state.route !== route;
     state.route = route;
+    $("#serviceDeskTitle").textContent=route==="adminServices"?"设备服务管理":"预约与设备服务";
     state.adminView = ["adminPanel","adminServices"].includes(route);
     document.body.dataset.page = route;
     document.body.dataset.adminAccess = state.role === "admin" && state.identity?.id ? "true" : "false";
@@ -1019,7 +1007,7 @@
     $("#deviceCategory").addEventListener("change",e=>{state.category=e.target.value||"全部";state.page=1;renderDevices();});
     $("#deviceSort").addEventListener("change",e=>{state.sort=e.target.value;state.page=1;renderDevices();});
 
-    $("#contactDialog").addEventListener("close",()=>{clearInterval(openContactDialog.refreshTimer);clearInterval(window.chatRefreshTimer);});
+
     $("#prevPage").addEventListener("click", () => { if (state.page > 1) { state.page--; renderDevices(); } });
     $("#nextPage").addEventListener("click", () => { if (state.page * pageSize < filteredDevices().length) { state.page++; renderDevices(); } });
     $("#statsPrev").addEventListener("click", () => { if (state.page > 1) { state.page--; renderStatsDeviceOptions(); } });

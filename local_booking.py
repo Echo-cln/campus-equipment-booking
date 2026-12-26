@@ -3,7 +3,7 @@ import json
 import os
 import re
 import secrets
-from datetime import datetime, date, time
+from datetime import datetime, date, time, timedelta
 from pathlib import Path
 from threading import RLock
 from urllib.parse import urlencode
@@ -57,14 +57,14 @@ def directory(base):
     return {str(d["No"]):d for d in rows}
 
 
-def domain(table, method, query, body, user, base):
+def domain(table, method, query, body, user, base, demo=False):
     with LOCK:
         db=read()
         if method=="GET":
             if table=="equipment":
                 return [equipment(db,no) for no in db["equipment"]]
             if table=="reservations":
-                return [r for r in db[table] if user["role"]=="admin" or r["owner_id"]==user["id"]]
+                return [r for r in coordination_reservations(db,base,demo) if user["role"]=="admin" or r["owner_id"]==user["id"]]
             if table=="booking_metadata":
                 return [{k:r[k] for k in ("device_no","date","start_time","end_time","duration_minutes","owner_name","owner_id","registration_raw")} for r in db["reservations"]]
             return db[table]
@@ -165,3 +165,108 @@ def book(body,user,base):
         if any(r["status"]!="confirmed" for r in rows):
             return dict(error="部分登记尚未确认，请查看设备历史。")
         return dict(items=rows,message="预约已登记。")
+
+
+def coordination_reservations(db, base, demo):
+    """Keep the demo schedule separate from the teacher's real registrations."""
+    if not demo:
+        return db["reservations"]
+    samples = db.setdefault("demo_reservations", [])
+    today = date.today()
+    if not any(r["date"] >= today.isoformat() for r in samples):
+        try:
+            devices = list(directory(base).values())
+        except (OSError, ValueError):
+            devices = []
+        if devices:
+            for i, (uid, name) in enumerate((("u1", "林知远"), ("u2", "陈雨桐"))):
+                day = (today + timedelta(days=i+1)).isoformat()
+                no = str(devices[i % len(devices)]["No"])
+                start, end = ("10:00", "12:00") if i == 0 else ("14:00", "16:00")
+                samples.append(dict(id="demo-coordination-"+day+"-"+uid, owner_id=uid,
+                    owner_name=name, device_no=no, date=day, start_time=start, end_time=end,
+                    starts_at=day+"T"+start, ends_at=day+"T"+end, duration_minutes=120,
+                    purpose="课程演示预约，可协商使用时段", source="demo_coordination",
+                    status="confirmed", allow_coordination=True, created_at=datetime.now().isoformat()))
+            save(db)
+    return db["reservations"] + samples
+
+
+def messaging(action, body, user, base, demo=False):
+    """A private conversation has exactly two participants bound to the reservation."""
+    with LOCK:
+        db = read()
+        uid = user["id"]
+        conversations = db.setdefault("conversations", [])
+        messages = db.setdefault("chat_messages", [])
+        now = datetime.now().isoformat(timespec="seconds")
+        if action in ("slots", "coordination", "start"):
+            reservations = coordination_reservations(db, base, demo)
+            if action == "slots":
+                until = (date.today()+timedelta(days=14)).isoformat()
+                return [dict(r, reservation_id=r["id"], is_mine=r["owner_id"]==uid)
+                        for r in reservations if r["status"]=="confirmed" and r.get("allow_coordination")
+                        and now < r["ends_at"] and r["date"]<=until]
+            reservation = next((r for r in reservations if r["id"]==body.get("reservation_id")), None)
+            if not reservation:
+                raise ValueError("预约已不存在。")
+            if action == "coordination":
+                if reservation["owner_id"] != uid:
+                    raise PermissionError("仅预约者可以调整沟通设置。")
+                if reservation["status"] != "confirmed" or now>=reservation["ends_at"]:
+                    raise ValueError("仅有效预约可以开放协调。")
+                if type(body.get("allow")) is not bool:
+                    raise ValueError("协调设置无效。")
+                reservation["allow_coordination"] = body["allow"]
+                save(db)
+                return reservation
+            if reservation["owner_id"] == uid:
+                raise ValueError("请在消息中心查看收到的协调请求。")
+            existing = next((c for c in conversations if c["reservation_id"]==reservation["id"] and c["requester_id"]==uid), None)
+            if existing:
+                return existing
+            if not reservation.get("allow_coordination") or reservation["status"]!="confirmed" or now>=reservation["ends_at"]:
+                raise ValueError("此预约目前不接受新的协调请求。")
+            conversation = dict(id=secrets.token_hex(16), reservation_id=reservation["id"],
+                owner_id=reservation["owner_id"], owner_name=reservation["owner_name"],
+                requester_id=uid, requester_name=user["displayName"], device_no=reservation["device_no"],
+                date=reservation["date"], start_time=reservation["start_time"], end_time=reservation["end_time"],
+                demo=reservation.get("source")=="demo_coordination", created_at=now)
+            conversations.append(conversation)
+            save(db)
+            return conversation
+        allowed = [c for c in conversations if uid in (c["owner_id"], c["requester_id"]) and (demo or not c.get("demo"))]
+
+        def summary(c):
+            rows = [m for m in messages if m["conversation_id"]==c["id"]]
+            other_name = c["requester_name"] if c["owner_id"]==uid else c["owner_name"]
+            return dict(c, other_name=other_name, unread=sum(m["sender_id"]!=uid and not m.get("read_at") for m in rows),
+                        last_message=rows[-1]["body"] if rows else "",
+                        updated_at=rows[-1]["created_at"] if rows else c["created_at"])
+
+        if action == "inbox":
+            rows = [summary(c) for c in allowed if any(m["conversation_id"]==c["id"] for m in messages)]
+            return sorted(rows, key=lambda r:r["updated_at"], reverse=True)
+        conversation = next((c for c in allowed if c["id"]==body.get("conversation_id")), None)
+        if not conversation:
+            raise PermissionError("你不是此会话的参与者。")
+        if action == "send":
+            content = body.get("body")
+            if not isinstance(content,str) or not 1<=len(content.strip())<=1000:
+                raise ValueError("消息长度须为 1–1000 字。")
+            row = dict(id=secrets.token_hex(16), conversation_id=conversation["id"], sender_id=uid,
+                sender_name=user["displayName"], body=content.strip(), created_at=now, read_at=None)
+            messages.append(row)
+            save(db)
+            return row
+        if action == "thread":
+            rows = [m for m in messages if m["conversation_id"]==conversation["id"]]
+            changed = False
+            for m in rows:
+                if m["sender_id"]!=uid and not m.get("read_at"):
+                    m["read_at"]=now
+                    changed=True
+            if changed:
+                save(db)
+            return dict(conversation=summary(conversation), messages=rows)
+        raise ValueError("未知消息操作。")

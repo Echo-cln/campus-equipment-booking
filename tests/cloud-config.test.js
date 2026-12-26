@@ -58,7 +58,7 @@ console.log("Local service dependency checks passed.");
   const data = new Map();
   const context = {
     window: {},
-    fetch:async()=>({ok:true,json:async()=>({user:{id:"u3",role:"user",displayName:"周明轩"}})}),
+    fetch:async(path)=>({ok:true,json:async()=>path==="/local-messaging"?[{id:"shared",reservation_id:"shared",owner_id:"u1",is_mine:false,allow_coordination:true}]:({user:{id:"u3",role:"user",displayName:"周明轩"}})}),
     document: { addEventListener() {} },
     localStorage: { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) },
   };
@@ -69,21 +69,21 @@ console.log("Local service dependency checks passed.");
   service.seed(devices);
   service.seed(devices);
   const rows = JSON.parse(data.get(key)).reservations;
-  assert.equal(rows.length,11);
+  assert.equal(rows.length,9);
   assert.equal(rows.filter(r => r.status === "completed").length,9);
-  assert.equal(rows.filter(r => r.allow_coordination).length,2);
+  assert.equal(rows.filter(r => r.allow_coordination).length,0);
   // Login state is local in this isolated fixture; no production account is used.
   data.set(key+":session","u3");
   await service.init();
   const slots = await service.rest("rpc/reservation_slots", {method:"POST",body:{p_from:new Date().toISOString(),p_to:new Date(Date.now()+14*86400000).toISOString()}});
-  assert.equal(slots.length,2);
+  assert.equal(slots.length,1);
   assert(slots.every(r => r.reservation_id === r.id && !r.is_mine));
   const old = JSON.parse(data.get(key));
   delete old.coordinationSeeded;
   old.reservations = old.reservations.filter(r => r.status==="completed");
   data.set(key,JSON.stringify(old));
   service.seed(devices);
-  assert.equal(JSON.parse(data.get(key)).reservations.length,11);
+  assert.equal(JSON.parse(data.get(key)).reservations.length,9);
   console.log("Local account history and coordination seed checks passed.");
 })().catch(err => { console.error(err); process.exitCode = 1; });
 
@@ -91,3 +91,5 @@ assert(app.includes('state.route === "devices"') && app.includes('$("#devicePagi
 assert(html.includes('id="quickAccounts"') && read("auth-service.js").includes('$("#loginForm").requestSubmit()'), "local test login cards submit the regular login form");
 assert(read("dev-server.py").includes('if "--demo-accounts" in sys.argv:') && read("dev-server.py").includes('DEMO_ACCOUNTS is None or not self.local_request()'), "temporary credentials require explicit local test mode");
 console.log("Full catalog and local quick-login checks passed.");
+
+assert(html.includes('id="messageBell"') && html.includes('id="messageInbox"') && html.includes('id="equipmentEditDialog"') && html.includes('id="adminOperationsPane"'), "message and equipment management views");

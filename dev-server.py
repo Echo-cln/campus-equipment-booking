@@ -9,7 +9,7 @@ import sys
 import secrets
 import hmac
 from local_auth import initialize, verify, USERS, register, profile
-from local_booking import LOCK, domain, book
+from local_booking import LOCK, domain, book, messaging
 from http.cookies import SimpleCookie
 from urllib.error import URLError
 SESSIONS = {}
@@ -102,10 +102,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             if self.path=="/local-booking":
                 result=book(data,user,COURSE_SERVICE)
                 self.send_json(result,409 if "error" in result else 200);return
+            if self.path=="/local-messaging":
+                self.send_json(messaging(data.get("action"),data,user,COURSE_SERVICE,DEMO_ACCOUNTS is not None));return
             if self.path=="/local-domain":
                 table=data.get("table")
                 if table not in ("equipment","maintenance_windows","reservations","booking_metadata"):raise ValueError("记录类型无效。")
-                self.send_json(domain(table,data.get("method"),data.get("query",{}),data.get("body",{}),user,COURSE_SERVICE));return
+                self.send_json(domain(table,data.get("method"),data.get("query",{}),data.get("body",{}),user,COURSE_SERVICE,DEMO_ACCOUNTS is not None));return
             self.send_json({"error":"未找到接口。"},404)
         except PermissionError as error:self.send_json({"error":str(error)},403)
         except (ValueError,TypeError,KeyError,AttributeError) as error:self.send_json({"error":str(error)},400)
