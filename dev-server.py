@@ -1,14 +1,18 @@
 """Local static server + allow-listed reverse proxy for the instructor WCF service.
 
-This proxy contains no business logic and stores no data. It forwards only the five
-documented v0.1 endpoints to 127.0.0.1:12345, avoiding browser CORS restrictions.
+This server verifies local accounts, stores booking rules and metadata, and forwards
+the documented v0.1 requests to 127.0.0.1:12345.
 Run with: py dev-server.py
 """
 import json
 import sys
 import secrets
 import hmac
-from local_auth import initialize, verify, USERS
+from local_auth import initialize, verify, USERS, register, profile
+from local_booking import LOCK, domain, book
+from http.cookies import SimpleCookie
+from urllib.error import URLError
+SESSIONS = {}
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -39,9 +43,13 @@ def verify_login(account, password):
         return verify(account, password)
     if not isinstance(account, str) or not isinstance(password, str):
         return None
-    return next((row["id"] for row in DEMO_ACCOUNTS
+    found = next((row["id"] for row in DEMO_ACCOUNTS
                  if row["account"] == account.strip().lower()
                  and hmac.compare_digest(row["password"].encode(), password.encode())), None)
+    if found: return found
+    from local_auth import ACCOUNTS
+    if ACCOUNTS.exists() and account.strip().lower() not in {u[1] for u in USERS}: return verify(account,password)
+    return None
 
 class AppHandler(SimpleHTTPRequestHandler):
     def local_request(self):
@@ -50,37 +58,58 @@ class AppHandler(SimpleHTTPRequestHandler):
                 and self.headers.get("Origin") in (None, "http://127.0.0.1:5500", "http://localhost:5500")
                 and self.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site"))
 
-    def send_json(self, data, status=200):
+    def send_json(self, data, status=200, cookie=None):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
+        if cookie: self.send_header("Set-Cookie",cookie)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
-        if self.path != "/local-auth/login":
-            self.send_error(404)
-            return
-        if not self.local_request():
-            self.send_error(403)
-            return
+    def token(self):
         try:
-            size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 2048:
-                raise ValueError("invalid request size")
-            data = json.loads(self.rfile.read(size))
-            user_id = verify_login(data.get("account"), data.get("password"))
-        except (ValueError, OSError, AttributeError):
-            user_id = None
-        body = json.dumps({"id": user_id} if user_id else {"error": "账号或密码错误。"}, ensure_ascii=False).encode("utf-8")
-        self.send_response(200 if user_id else 401)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+            cookie=SimpleCookie(self.headers.get("Cookie",""))
+            return cookie["campus_session"].value if "campus_session" in cookie else ""
+        except Exception: return ""
+
+    def user(self):
+        return SESSIONS.get(self.token())
+
+    def do_POST(self):
+        if not self.local_request():
+            self.send_json({"error":"请求来源无效。"},403);return
+        try:
+            size=int(self.headers.get("Content-Length","0"))
+            if not 0 < size <= 65536: raise ValueError("请求无效。")
+            data=json.loads(self.rfile.read(size))
+            if self.path in ("/local-auth/login","/local-auth/signup"):
+                with LOCK:
+                    if self.path.endswith("signup"):
+                        user=register(str(data.get("account","")).strip().lower(),data.get("name"),data.get("password"))
+                    else:
+                        user=profile(verify_login(data.get("account"),data.get("password")))
+                    if not user:self.send_json({"error":"账号或密码错误。"},401);return
+                    SESSIONS.pop(self.token(),None)
+                    token=secrets.token_urlsafe(32);SESSIONS[token]=user
+                self.send_json({"id":user["id"],"user":user},cookie="campus_session="+token+"; Path=/; HttpOnly; SameSite=Strict");return
+            if self.path=="/local-auth/logout":
+                SESSIONS.pop(self.token(),None)
+                self.send_json({},cookie="campus_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");return
+            user=self.user()
+            if not user:self.send_json({"error":"请先登录。"},401);return
+            if self.path=="/local-booking":
+                result=book(data,user,COURSE_SERVICE)
+                self.send_json(result,409 if "error" in result else 200);return
+            if self.path=="/local-domain":
+                table=data.get("table")
+                if table not in ("equipment","maintenance_windows","reservations","booking_metadata"):raise ValueError("记录类型无效。")
+                self.send_json(domain(table,data.get("method"),data.get("query",{}),data.get("body",{}),user,COURSE_SERVICE));return
+            self.send_json({"error":"未找到接口。"},404)
+        except PermissionError as error:self.send_json({"error":str(error)},403)
+        except (ValueError,TypeError,KeyError,AttributeError) as error:self.send_json({"error":str(error)},400)
+        except (URLError,TimeoutError,OSError) as error:self.send_json({"error":"设备服务或本地存储暂不可用，请检查记录后重试。"},502)
 
     def protected_path(self):
         from urllib.parse import unquote
@@ -106,8 +135,15 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return
             self.send_json({"accounts": DEMO_ACCOUNTS})
             return
+        if parsed.path == "/local-auth/me":
+            user=self.user()
+            self.send_json({"user":user},200 if user else 401);return
         if parsed.path.startswith("/course-api/"):
             endpoint = parsed.path.removeprefix("/course-api/").strip("/")
+            if endpoint=="regDevice":
+                self.send_json({"error":"请通过登录后的预约表单提交。"},403);return
+            if endpoint and not self.user():
+                self.send_json({"error":"请先登录。"},401);return
             # A bare /course-api/ is a read-only health check.
             if not endpoint:
                 endpoint = "getDevices"
