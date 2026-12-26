@@ -813,13 +813,14 @@
   }
   // Role switching changes presentation only; authenticated role remains unchanged.
   function navigate(route) {
+    if(["adminPanel","adminServices"].includes(route) && state.role!=="admin")return;
     state.route = route;
-    state.adminView = route === "adminPanel";
+    state.adminView = ["adminPanel","adminServices"].includes(route);
     document.body.dataset.page = route;
     document.body.dataset.adminAccess = state.role === "admin" && state.identity?.id ? "true" : "false";
     $(".workspace").hidden = !["home","devices"].includes(route);
-    $("#adminPanel").hidden = !state.adminView;
-    $("#adminNavLink").hidden = false;
+    $("#adminPanel").hidden = route !== "adminPanel";
+    $("#adminNavLink").hidden = !state.adminView;
     $("#userViewButton").setAttribute("aria-pressed", String(!state.adminView));
     $("#adminViewButton").setAttribute("aria-pressed", String(state.adminView));
     $$(".nav-link").forEach(link=>link.classList.toggle("active",link.getAttribute("href")==="#"+route));
@@ -915,7 +916,7 @@
       openBooking();
     });
     $("#closeContactDialog").addEventListener("click", () => $("#contactDialog").close());
-    $$('a[href^="#"]').filter(a=>["#home","#devices","#serviceDesk","#guide","#notices","#adminPanel"].includes(a.getAttribute("href"))).forEach(link=>link.addEventListener("click",event=>{event.preventDefault();navigate(link.getAttribute("href").slice(1));}));
+    $$('a[href^="#"]').filter(a=>["#home","#devices","#serviceDesk","#guide","#notices","#adminPanel","#adminServices"].includes(a.getAttribute("href"))).forEach(link=>link.addEventListener("click",event=>{event.preventDefault();navigate(link.getAttribute("href").slice(1));}));
     $("#userViewButton").addEventListener("click",()=>navigate("home"));
     $("#adminViewButton").addEventListener("click",()=>{
       if(state.role!=="admin" || !state.identity?.id){
