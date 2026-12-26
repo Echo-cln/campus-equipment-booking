@@ -15,8 +15,8 @@ for (const endpoint of ["getDevices", "getRecordByNo", "getRecordByDate", "getDe
 }
 assert(html.includes('src="course-api.js?v='), "course API adapter is loaded");
 assert(!html.includes('id="guestEntry"'), "guest entry removed");
-assert(html.includes("相同使用时段"), "booking UI explains multi-date time rules");
-assert(html.includes('id="bookingStartTime"') && html.includes('id="bookingEndTime"'), "booking time fields shown");
+assert(html.includes("按自然日登记"), "booking follows calendar days");
+assert(!html.includes('id="bookingStartTime"') && !html.includes('id="bookingEndTime"'), "booking has no hourly fields");
 assert(!html.includes('id="bookingPurpose"'), "unsupported purpose field is not shown");
 assert(!app.includes("enterCourseGuest") && html.includes('data-auth-action="signup"'), "login required and registration restored");
 assert(cloud.includes("CourseApi.getDevices") && cloud.includes("/local-booking"), "core data and writes route to teacher service");
@@ -30,7 +30,7 @@ console.log("Course API contract checks passed: endpoints, mandatory login, time
 
 assert(cloud.includes("get online() { return reachable; }"), "service online state reflects successful requests");
 assert(!api.includes('available:true,status:"available"'), "course API does not invent an equipment availability state");
-assert(app.includes('$("#bookingStartTime")') && app.includes('$("#bookingEndTime")'), "timed booking handlers");
+assert(!app.includes('$("#bookingStartTime")'), "booking no longer enforces hourly rules");
 assert(app.includes("day.getFullYear()<calendarMinYear") && app.includes("day.getFullYear()>calendarMaxYear"), "calendar navigation respects configured year bounds");
 console.log("Service-state and date-only workflow regression checks passed.");
 

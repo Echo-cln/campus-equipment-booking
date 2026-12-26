@@ -28,7 +28,7 @@
     const rows=result.data.items;
     result.data.items=rows.map(r=>{
       const m=metadata.find(x=>x.device_no===String(r.No)&&x.date===window.CourseApi.dateKey(r.UseDate)&&(x.registration_raw===String(r.RegTime??"")||!x.registration_raw));
-      return m?{...r,timeRange:m.start_time+"—"+m.end_time,startTime:m.start_time,endTime:m.end_time,duration:m.duration_minutes+" 分钟",userName:m.owner_name}:r;
+      return m?{...r,userName:m.owner_name}:r;
     });return result;
   }
   const service={
@@ -62,8 +62,8 @@
       reachable=!stale;
       return{data:{items:rows},stale:stale||window.CourseApi.stale};
     },
-    async createReservation({deviceId,dates,startTime,endTime}){
-      const data=await window.AuthService.authRequest("/local-booking",{deviceId,dates,startTime,endTime});reachable=true;return {data,stale:false};
+    async createReservation({deviceId,dates}){
+      const data=await window.AuthService.authRequest("/local-booking",{deviceId,dates});reachable=true;return {data,stale:false};
     },
     formatDate(value){return String(value||"").slice(0,10);},
     formatDateTime(value){const date=window.CourseApi.parseDotNetDate(value);return date?date.toLocaleString("zh-CN",{hour12:false}):"—";},

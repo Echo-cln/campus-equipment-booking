@@ -190,7 +190,7 @@
       const item=document.createElement("article");item.className="inbox-row"+(row.unread?" is-unread":"");
       const details=document.createElement("div"), heading=document.createElement("strong"), booking=document.createElement("small"), preview=document.createElement("p"), time=document.createElement("small");
       heading.textContent=row.other_name+(row.unread?" · "+row.unread+" 条未读":"");
-      booking.textContent=deviceLabel(row.device_no)+" · "+row.date+" "+row.start_time+"—"+row.end_time+(row.demo?" · 演示预约":"");
+      booking.textContent=deviceLabel(row.device_no)+" · "+row.date+" · 按自然日登记"+(row.demo?" · 演示预约":"");
       preview.textContent=row.last_message;time.textContent=dateLabel(row.updated_at);
       details.append(heading,booking,preview,time);
       const button=document.createElement("button");button.type="button";button.className="secondary-button";button.textContent="查看 / 回复";button.addEventListener("click",()=>openConversation(row.id));
@@ -208,7 +208,7 @@
     if(epoch!==messageEpoch||id!==currentConversation||!$("#contactDialog").open)return;
     const info=result.conversation,thread=$("#chatThread");
     $("#contactTitle").textContent="与 "+info.other_name+" 沟通";
-    $("#contactStatusText").textContent=deviceLabel(info.device_no)+" · "+info.date+" "+info.start_time+"—"+info.end_time+(info.demo?" · 演示预约":"");
+    $("#contactStatusText").textContent=deviceLabel(info.device_no)+" · "+info.date+" · 按自然日登记"+(info.demo?" · 演示预约":"");
     const nearBottom=thread.scrollHeight-thread.scrollTop-thread.clientHeight<50;
     thread.replaceChildren();
     if(!result.messages.length){const p=document.createElement("p");p.className="chat-empty";p.textContent="还没有消息，发送第一条协调请求吧。";thread.append(p);}

@@ -2750,3 +2750,13 @@ body[data-page="adminRecords"] .service-desk{display:block!important}
 #adminOperationsPane>section:nth-child(2){grid-column:2;grid-row:1}
 #reservationManageTimes[hidden]{display:none!important}
 @media(max-width:760px){#adminOperationsPane>section:first-child,#adminOperationsPane>section:nth-child(2){grid-column:auto;grid-row:auto}.topbar .nav-link{font-size:15px}}
+
+/* Natural-day booking controls */
+.booking-summary{display:block;margin:18px 0;padding:15px 18px}
+.booking-summary div{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:12px}
+.booking-summary span,.booking-summary strong{font-size:15px}
+.usage-panel .usage-table th:first-child{width:26%}
+.usage-panel .usage-table th:nth-child(2){width:19%}
+.usage-panel .usage-table th:nth-child(3){width:17%}
+.usage-panel .usage-table th:nth-child(4){width:23%}
+.usage-panel .usage-table th:nth-child(5){width:15%}

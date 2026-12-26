@@ -30,7 +30,15 @@ def upstream(base, endpoint, **params):
     with urlopen(base + "/" + endpoint + "?" + urlencode(params),timeout=8) as response:
         raw = response.read().decode("utf-8-sig")
         if raw.lstrip().startswith("<"):
-            return [n.text for n in ElementTree.fromstring(raw).iter() if n.tag.split("}")[-1]=="string"]
+            root=ElementTree.fromstring(raw)
+            tag=root.tag.split("}")[-1].lower()
+            if tag=="boolean":
+                if (root.text or "").strip().lower() in ("true","false"):
+                    return root.text.strip().lower()=="true"
+                raise ValueError("登记服务返回了无效布尔值。")
+            if tag in ("string","arrayofstring"):
+                return [n.text or "" for n in root.iter() if n.tag.split("}")[-1]=="string"]
+            raise ValueError("登记服务返回了无法识别的 XML。")
         return json.loads(raw)
 
 
@@ -80,42 +88,8 @@ def domain(table, method, query, body, user, base, demo=False):
             if table=="booking_metadata":
                 return [{k:r[k] for k in ("device_no","date","start_time","end_time","duration_minutes","owner_name","owner_id","registration_raw")} for r in db["reservations"]]
             return db[table]
-        if table=="reservations" and method=="PATCH":
-            if user["role"]!="admin":
-                raise PermissionError("需要管理端账号。")
-            rid=str(query.get("id","")).removeprefix("eq.")
-            row=next((r for r in coordination_reservations(db,base,demo) if r["id"]==rid),None)
-            if not row or row["status"]!="confirmed":
-                raise ValueError("只能调整已确认的预约。")
-            reason=str(body.get("reason","")).strip()
-            if not 1<=len(reason)<=240:raise ValueError("请填写调整原因（最多 240 字）。")
-            if body.get("status")=="cancelled":
-                row["status"]="cancelled"
-                row["allow_coordination"]=False
-                row["change_reason"]=reason
-                notify(db,row,"预约已撤销",reason+"。原课程系统登记可能仍占用该日期，请联系管理员处理。")
-            elif "start_time" in body and "end_time" in body:
-                start,end=body["start_time"],body["end_time"]
-                if not all(isinstance(x,str) and re.fullmatch(r"\d{2}:\d{2}",x) for x in (start,end)):
-                    raise ValueError("请选择有效时间。")
-                st,et=time.fromisoformat(start),time.fromisoformat(end)
-                minutes=(et.hour*60+et.minute)-(st.hour*60+st.minute)
-                rule=equipment(db,row["device_no"])
-                days,opens,closes=hours(rule["open_hours"])
-                weekday=date.fromisoformat(row["date"]).weekday()
-                if rule["status"]!="available" or (days=="工作日" and weekday>=5) or (days=="周末" and weekday<5):
-                    raise ValueError("设备当前状态或开放日期不允许调整时段。")
-                if any(w["device_no"]==row["device_no"] and w["date"]==row["date"] for w in db["maintenance_windows"]):
-                    raise ValueError("该日期已安排维护。")
-                if minutes<=0 or minutes>rule["max_duration_minutes"] or start<opens or end>closes:
-                    raise ValueError("时段须在设备开放时间及最长借用时长内。")
-                if datetime.combine(date.fromisoformat(row["date"]),st)<=datetime.now():
-                    raise ValueError("调整后的开始时间已过期。")
-                row.update(start_time=start,end_time=end,duration_minutes=minutes,
-                    starts_at=row["date"]+"T"+start,ends_at=row["date"]+"T"+end,change_reason=reason)
-                notify(db,row,"预约时段已调整",row["date"]+" "+start+"—"+end+"。原因："+reason)
-            else:raise ValueError("不支持的预约调整。")
-            save(db);return [row]
+        if table=="reservations" and method!="GET":
+            raise PermissionError("课程登记不支持修改或撤销。")
         if user["role"]!="admin" or table not in ("equipment","maintenance_windows"):
             raise PermissionError("需要管理端账号。")
         if table=="equipment" and method=="PATCH":
@@ -160,67 +134,65 @@ def domain(table, method, query, body, user, base, demo=False):
 
 def course_day(value):
     raw=str(value or "")
-    match=re.match(r"/Date\((-?\d+)",raw)
+    match=re.match(r"/Date\((-?\d+)([+-]\d{4})?\)/",raw)
     if match:
-        from datetime import timezone,timedelta
-        return datetime.fromtimestamp(int(match[1])/1000, timezone(timedelta(hours=8))).date().isoformat()
+        from datetime import timezone
+        offset=match.group(2)
+        minutes=480
+        if offset:
+            minutes=(int(offset[1:3])*60+int(offset[3:5]))*(1 if offset[0]=="+" else -1)
+        return datetime.fromtimestamp(int(match[1])/1000,timezone(timedelta(minutes=minutes))).date().isoformat()
     return raw[:10]
 
 
 def book(body,user,base):
-    no=str(body.get("deviceId",""));days=body.get("dates")
-    start,end=body.get("startTime"),body.get("endTime")
-    if not isinstance(days,list) or not 1<=len(days)<=5 or len(set(days))!=len(days):
+    """Submit natural-day registrations using the course service contract."""
+    no=str(body.get("deviceId",""))
+    days=body.get("dates")
+    if not isinstance(days,list) or not 1<=len(days)<=5 or not all(isinstance(d,str) for d in days) or len(set(days))!=len(days):
         raise ValueError("请选择 1 至 5 个不重复的日期。")
-    if not all(isinstance(x,str) and re.fullmatch(r"\d{2}:\d{2}",x) for x in (start,end)):
-        raise ValueError("请选择开始及结束时间。")
-    st,et=time.fromisoformat(start),time.fromisoformat(end)
-    minutes=(et.hour*60+et.minute)-(st.hour*60+st.minute)
-    if minutes<=0:raise ValueError("结束时间必须晚于开始时间。")
+    for day in days:
+        d=date.fromisoformat(day)
+        if d.isoformat()!=day or d<date.today():
+            raise ValueError("预约日期已过期或无效。")
     with LOCK:
-        db=read();rule=equipment(db,no)
-        if rule["status"]!="available":raise ValueError("该设备当前未开放预约。")
-        if no not in upstream(base,"getDeviceNo"):raise ValueError("此设备不在可预约清单中。")
-        weekdays,opens,closes=hours(rule["open_hours"])
-        if start<opens or end>closes:raise ValueError("所选时段超出设备开放时段："+rule["open_hours"])
-        if minutes>rule["max_duration_minutes"]:raise ValueError("预约时长超过设备单次上限。")
-        now=datetime.now()
-        for day in days:
-            d=date.fromisoformat(day)
-            if d.isoformat()!=day or datetime.combine(d,st)<=now:raise ValueError("预约开始时间已过期。")
-            if (weekdays=="工作日" and d.weekday()>=5) or (weekdays=="周末" and d.weekday()<5):raise ValueError("该日期不在设备开放日。")
-            if any(r["device_no"]==no and r["date"]==day for r in db["maintenance_windows"]):raise ValueError("该日期设备已安排维护，不能预约。")
+        if no not in [str(x) for x in upstream(base,"getDeviceNo")]:
+            raise ValueError("此设备不在可预约清单中。")
         existing=upstream(base,"getRecordByNo",no=no,start=min(days),end=max(days))
-        conflicts=[d for d in days if any(str(r.get("No"))==no and course_day(r.get("UseDate"))==d for r in existing)]
-        if conflicts:return dict(error="已有预约："+ "、".join(conflicts),conflicts=conflicts)
-        result=upstream(base,"regDevice",No=no,UseDates=",".join(sorted(days)))
-        reported_conflicts = [d for d in days if isinstance(result,list) and any(course_day(x)==d for x in result)]
-        if reported_conflicts:
-            return dict(error="以下日期已被占用："+ "、".join(reported_conflicts),conflicts=reported_conflicts)
-        # WCF may return a different success representation. Verify against the
-        # authoritative registration history instead of rejecting its shape.
-        acknowledged = result in ([],True,"true")
+        if not isinstance(existing,list) or any(not isinstance(r,dict) for r in existing):
+            raise ValueError("无法读取设备登记记录，请稍后重试。")
+        conflicts=[d for d in days if any(str(r.get("No",no))==no and course_day(r.get("UseDate"))==d for r in existing)]
+        if conflicts:return dict(error="已有登记："+ "、".join(conflicts),conflicts=conflicts)
+        try:
+            result=upstream(base,"regDevice",No=no,UseDates=",".join(sorted(days)))
+        except (OSError,ValueError):
+            return dict(error="登记请求已发送，但未能收到完整回复。请先查看设备登记历史，避免重复提交。")
+        reported=[d for d in days if isinstance(result,list) and any(course_day(x)==d for x in result)]
+        if reported:
+            return dict(error="以下日期已被占用："+ "、".join(reported)+"。请查看设备登记历史，确认其余日期的结果。",conflicts=reported)
+        # Empty conflict list and true are successful responses in the adapter.
+        acknowledged=result == [] or result is True or result == "true"
+        confirmed=[]
         if not acknowledged:
-            print("regDevice response:",repr(result),flush=True)
-        # Preserve the submitted details even if the confirmation read is delayed.
+            try:
+                confirmed=upstream(base,"getRecordByNo",no=no,start=min(days),end=max(days))
+                if not isinstance(confirmed,list):confirmed=[]
+            except (OSError,ValueError):
+                confirmed=[]
+            if not all(any(isinstance(r,dict) and str(r.get("No",no))==no and course_day(r.get("UseDate"))==day for r in confirmed) for day in days):
+                return dict(error="登记请求已提交，但服务端返回结果无法核实。请先查看设备登记历史，避免重复提交。")
+        db=read()
+        now=datetime.now().isoformat(timespec="seconds")
         rows=[]
         for day in days:
-            row=dict(id=secrets.token_hex(16),owner_id=user["id"],owner_name=user["displayName"],device_no=no,date=day,start_time=start,end_time=end,duration_minutes=minutes,starts_at=day+"T"+start,ends_at=day+"T"+end,purpose="设备预约",source="course",status="pending",allow_coordination=False,created_at=now.isoformat(),registration_raw="")
+            record=next((r for r in confirmed if isinstance(r,dict) and str(r.get("No",no))==no and course_day(r.get("UseDate"))==day),{})
+            row=dict(id=secrets.token_hex(16),owner_id=user["id"],owner_name=user["displayName"],device_no=no,date=day,
+                start_time="",end_time="",duration_minutes=None,starts_at=day+"T00:00:00",ends_at=day+"T23:59:59",
+                purpose="设备登记",source="course",status="confirmed",allow_coordination=False,created_at=now,
+                registration_raw=str(record.get("RegTime","")))
             db["reservations"].append(row);rows.append(row)
         save(db)
-        try:
-            confirmed=upstream(base,"getRecordByNo",no=no,start=min(days),end=max(days))
-        except (OSError,ValueError):
-            return dict(error="登记请求已提交，确认服务暂不可用。请先查看设备历史。")
-        for row in rows:
-            match=next((r for r in confirmed if str(r.get("No",no))==no and course_day(r.get("UseDate"))==row["date"]),None)
-            if match is not None:
-                row["status"]="confirmed"
-                row["registration_raw"]=str(match.get("RegTime",""))
-        save(db)
-        if any(r["status"]!="confirmed" for r in rows):
-            return dict(error="登记结果待确认："+ "、".join(r["date"] for r in rows if r["status"]!="confirmed")+"。请勿重复提交；请检查设备历史。")
-        return dict(items=rows,message="预约已登记。")
+        return dict(items=rows,message="登记成功。")
 
 
 def coordination_reservations(db, base, demo):

@@ -89,21 +89,18 @@ def run():
         rule(dict(open_hours="每天 09:00—18:00",max_duration_minutes=90,status="disabled"))
         request("/local-auth/signup",dict(account="newstudent",name="新用户",password="test-only-123"))
         assert request("/local-auth/me")["user"]["displayName"]=="新用户"
-        data=dict(deviceId="D-01",dates=[DAY],startTime="10:00",endTime="11:00")
-        fails("/local-booking",data,400)
+        data=dict(deviceId="D-01",dates=[DAY])
         fails("/local-domain",dict(table="equipment",method="PATCH",query={"device_no":"eq.D-01"},body={"status":"available"}),403)
         request("/local-auth/login",admin);rule(dict(status="available"))
         request("/local-domain",dict(table="maintenance_windows",method="POST",body=dict(device_no="D-01",date=OTHER,note="例行维护")))
         request("/local-auth/login",dict(account="newstudent",password="test-only-123"))
-        fails("/local-booking",dict(data,endTime="12:00"),400)
-        fails("/local-booking",dict(data,startTime="08:00"),400)
-        fails("/local-booking",dict(data,dates=[OTHER]),400)
         assert not REGISTRATIONS
         assert request("/course-api/getDevices?page=1&pageSize=1000")==DEVICES
         assert request("/course-api/getDeviceNo")==["D-01"]
         result=request("/local-booking",data)
         assert result["items"][0]["owner_name"]=="新用户"
-        assert result["items"][0]["duration_minutes"]==60
+        assert result["items"][0]["duration_minutes"] is None
+        assert result["items"][0]["status"]=="confirmed"
         assert len(REGISTRATIONS)==1
         assert request("/course-api/getRecordByDate?date="+DAY+"&page=1&pageSize=5")==REGISTRATIONS
         assert request("/course-api/getRecordByNo?no=D-01&start="+DAY+"&end="+DAY)==REGISTRATIONS

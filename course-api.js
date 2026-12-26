@@ -34,7 +34,7 @@
   }
   function dateKey(value) {
     const raw=String(value||"");
-    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:$|T| )/.test(raw)) return raw.slice(0,10);
     const dotnet=raw.match(/\/Date\((-?\d+)([+-]\d{4})?\)\//);
     let date;
     if(dotnet) {
