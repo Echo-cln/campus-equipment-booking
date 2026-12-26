@@ -2615,13 +2615,20 @@ body[data-page="adminServices"] .admin-service{margin-top:20px}
 .calendar-panel:has(.select-popup:not([hidden])){overflow:visible}
 @media(max-width:760px){.admin-device-row .select-control{grid-column:2/-1;grid-row:2;max-width:170px}#exportStats{margin-left:0}.calendar-title-row h2{font-size:20px}}
 
-/* Registration panel keeps its heading, table and actions on separate rows. */
+/* Registration heading and action occupy the first row. */
 .usage-panel{display:block!important;min-width:0;width:100%;box-sizing:border-box}
-.usage-panel .usage-heading{display:flex!important;flex-direction:column!important;align-items:stretch;gap:12px;margin-bottom:16px}
-.usage-panel .usage-filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:12px;width:100%}
+.usage-panel .usage-heading{display:flex!important;flex-direction:row!important;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}
+.usage-title-group{min-width:0}
+.usage-panel .usage-heading h2{margin:0;line-height:1.35;white-space:nowrap}
+.usage-panel .usage-heading .primary-button{width:auto;min-width:170px;flex:none}
+.usage-panel .usage-filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:14px;width:100%;margin:0 0 14px}
 .usage-panel .usage-table-wrap{display:block;width:100%;max-width:100%;overflow-x:auto}
 .usage-panel .usage-table{width:100%;min-width:580px}
-.usage-panel .usage-bottom-bar{display:flex!important;flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}
+.usage-panel .usage-bottom-bar{display:flex!important;flex-direction:row;justify-content:flex-end;align-items:center;gap:14px}
 .usage-panel .usage-pagination{display:flex;align-items:center;gap:12px;white-space:nowrap}
 .usage-panel #usagePageLabel{white-space:nowrap;writing-mode:horizontal-tb}
-@media(max-width:600px){.usage-panel .usage-bottom-bar{flex-direction:column;align-items:stretch}.usage-panel .usage-pagination{justify-content:space-between}}
+@media(max-width:600px){
+ .usage-panel .usage-heading{flex-wrap:wrap}
+ .usage-panel .usage-heading h2{white-space:normal}
+ .usage-panel .usage-heading .primary-button{min-width:0}
+}
