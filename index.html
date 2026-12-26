@@ -7,13 +7,14 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=20261225b" />
-  <script src="config.js?v=20261225b"></script>
-  <script src="course-api.js?v=20261225b" defer></script>
-  <script src="auth-service.js?v=20261225b" defer></script>
-  <script src="cloud-service.js?v=20261225b" defer></script>
-  <script src="cloud-workflow.js?v=20261225b" defer></script>
-  <script src="app.js?v=20261225b" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226c" />
+  <script src="config.js?v=20261226c"></script>
+  <script src="course-api.js?v=20261226c" defer></script>
+  <script src="auth-service.js?v=20261226c" defer></script>
+  <script src="cloud-service.js?v=20261226c" defer></script>
+  <script src="cloud-workflow.js?v=20261226c" defer></script>
+  <script src="app.js?v=20261226c" defer></script>
+  <script src="select-menu.js?v=20261226c" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -26,23 +27,23 @@
       </header>
       <div class="login-card-wrap">
         <section class="login-panel" aria-labelledby="loginTitle">
-          <div class="login-panel-heading"><h1 id="loginTitle">账号登录</h1><p id="authIntro">使用邮箱登录，或注册新账号开始预约。</p></div>
+          <div class="login-panel-heading"><h1 id="loginTitle">账号登录</h1><p id="authIntro">输入账号和密码，进入设备预约平台。</p></div>
           <form id="loginForm" class="login-form" novalidate>
             <label for="authDisplayName" id="authDisplayNameLabel" hidden>姓名或称呼</label><input id="authDisplayName" name="displayName" autocomplete="name" maxlength="40" placeholder="填写页面中显示的称呼" hidden />
-            <label for="loginAccount">邮箱</label><input id="loginAccount" name="email" type="email" autocomplete="email" required placeholder="name@example.com" />
+            <label for="loginAccount">账号</label><input id="loginAccount" name="account" type="text" autocomplete="username" required placeholder="请输入账号" />
             <label for="loginPassword">密码</label><input id="loginPassword" name="password" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 位" />
             <label for="authRepeatPassword" id="authRepeatPasswordLabel" hidden>重复密码</label><input id="authRepeatPassword" name="repeatPassword" type="password" autocomplete="new-password" minlength="8" placeholder="再次输入密码" hidden />
             <p class="login-error" id="loginError" role="status" aria-live="polite"></p>
             <button class="primary-button login-submit" id="authSubmit" type="submit">登录 <span>→</span></button>
           </form>
           <div class="auth-links" id="authLinks">
-            <button type="button" data-auth-action="signup">注册账号</button>
-            <button type="button" data-auth-action="forgot">忘记密码？</button><button type="button" data-auth-action="resend">重发验证邮件</button>
+            
+            
           </div>
-          <button type="button" class="guest-entry-button" id="guestEntry">进入用户端</button><button type="button" class="secondary-button" id="adminLoginEntry">管理员登录</button>
+          <button type="button" class="guest-entry-button" id="guestEntry">以访客进入用户端</button>
           <p class="guest-entry-note"></p>
           <div class="auth-links auth-secondary-links" id="authSecondaryLinks" hidden>
-            <button type="button" data-auth-action="resend">重新发送验证邮件</button>
+            
             <button type="button" data-auth-action="login">返回登录</button>
           </div>
           <p class="auth-setup-note" id="authSetupNote" hidden>账号登录暂不可用。</p>
@@ -70,7 +71,7 @@
         <a class="nav-link admin-nav-link" id="adminNavLink" href="#adminPanel" hidden>数据统计</a>
       </nav>
       <div class="top-actions">
-        <div class="role-switch" role="group" aria-label="角色切换"><span class="role-label">当前角色</span><button type="button" id="userViewButton" aria-pressed="true">用户端</button><button type="button" id="adminViewButton" aria-pressed="false">管理端</button></div><button type="button" class="secondary-button" id="topAdminLogin">管理员登录</button><span class="identity-chip" id="identityChip">访客</span>
+        <div class="role-switch" role="group" aria-label="角色切换"><button type="button" id="userViewButton" aria-pressed="true">用户端</button><button type="button" id="adminViewButton" aria-pressed="false">管理端</button></div><span class="identity-chip" id="identityChip">访客</span>
         <button class="server-status" id="serverStatus" type="button" title="连接状态">
           <span class="status-dot"></span><span class="status-label">连接中</span>
         </button>
@@ -144,7 +145,7 @@
           <section class="usage-panel panel" id="usagePanel" aria-labelledby="usageTitle">
             <div class="usage-heading">
               <div><h2 id="usageTitle">当日使用登记</h2></div>
-              <div class="usage-filters"><span class="usage-date" id="usageDate">请选择日期</span><div class="segmented" role="group" aria-label="使用状态筛选"><button class="is-active" data-usage="used">已有预约</button><button data-usage="idle">暂无预约</button></div></div>
+              <div class="usage-filters"><span class="usage-date" id="usageDate">请选择日期</span><div class="segmented" role="group" aria-label="使用状态筛选"><button class="is-active" data-usage="used">已有预约</button><button data-usage="idle">暂无预约</button></div>
             </div>
             <p class="usage-data-note" id="usageDataNote"></p>
             <div class="usage-table-wrap">
@@ -173,7 +174,7 @@
         <section class="admin-analysis panel">
           <div class="admin-analysis-heading">
             <div class="admin-title-copy"><h2>数据统计</h2><p>按设备目录中的累计使用次数汇总与对比</p></div>
-            <div class="admin-actions"><button class="secondary-button" type="button" id="adminAccountButton" data-account-entry>管理员登录</button><a class="secondary-button" href="#serviceDesk">设备服务管理</a><label class="secondary-button import-json-button" for="deviceImportFile">导入设备 JSON</label><input id="deviceImportFile" type="file" accept="application/json,.json" hidden><button class="secondary-button" id="selectAllDevices" type="button">选择全部设备</button><button class="secondary-button" id="clearSelection" type="button">清空选择</button></div>
+            <div class="admin-actions"><a class="secondary-button" href="#serviceDesk">设备服务管理</a><label class="secondary-button import-json-button" for="deviceImportFile">导入设备 JSON</label><input id="deviceImportFile" type="file" accept="application/json,.json" hidden><button class="secondary-button" id="selectAllDevices" type="button">选择全部设备</button><button class="secondary-button" id="clearSelection" type="button">清空选择</button></div>
           </div>
           <div class="stats-summary" aria-label="已选设备汇总">
             <article class="summary-card"><strong id="selectedDeviceTotal">0</strong><span>已选设备</span></article>
@@ -198,6 +199,7 @@
             <p class="chart-caption" id="statsChartCaption"></p>
             <div class="bar-chart" id="statsChart"><p class="table-empty">请在左侧设备列表中勾选设备，这里会显示使用次数对比柱状图。</p></div>
           </div>
+          <section class="account-records"><h3>账号使用记录</h3><div id="adminAccountRecords" class="workflow-list"></div></section>
         </section>
       </section>
 
@@ -218,9 +220,9 @@
               <label for="issueType">问题类型</label><select id="issueType"><option>设备故障</option><option>配件缺失</option><option>使用安全</option><option>其他问题</option></select>
               <label for="issueDescription">问题描述</label><textarea id="issueDescription" rows="3" maxlength="240" placeholder="请描述现象、发生时间或缺少的配件" required></textarea>
               <button class="secondary-button" type="submit">提交问题记录</button>
-              
+              <p class="workflow-helper">问题会提交给管理员跟进；发现安全隐患时，请同时联系设备管理员。</p>
             </form>
-            <div class="waitlist-box"><div><strong>找不到合适日期？</strong></div><label for="waitlistDevice">设备</label><select id="waitlistDevice" aria-label="候补设备"><option value="">选择设备</option></select><label for="waitlistDate">日期</label><input id="waitlistDate" type="date" /><button type="button" class="secondary-button" id="joinWaitlist">加入候补</button></div>
+            <div class="waitlist-box"><div><strong>找不到合适日期？</strong><p>登记设备和日期，候补名单会保存在账号下。</p></div><label for="waitlistDevice">设备</label><select id="waitlistDevice" aria-label="候补设备"><option value="">选择设备</option></select><label for="waitlistDate">日期</label><input id="waitlistDate" type="date" /><button type="button" class="secondary-button" id="joinWaitlist">加入候补</button></div>
             <div id="myWaitlist" class="compact-record-list"></div>
             <div id="myIssueList" class="compact-record-list"></div>
           </section>
@@ -256,7 +258,7 @@
         <div class="notice-grid" id="noticeGrid"><p class="workflow-empty">暂无公告。</p></div>
       </section>
 
-      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><small>版本 2026.12.25 B</small><a href="#home">回到首页 ↑</a></footer>
+      <footer class="site-footer"><span>物尽其用 <i>·</i> 校园共享设备预约与使用登记</span><span id="offlineNote"></span><small>版本 2026.12.26 C</small><a href="#home">回到首页 ↑</a></footer>
     </main>
   </div>
 
@@ -271,7 +273,7 @@
       <div class="selected-dates" id="selectedDates"></div>
       
       <div id="slotSuggestions" class="slot-suggestions" aria-live="polite"></div>
-      <p class="form-message" id="bookingMessage" role="status"></p>
+      <p class="form-message" id="bookingMessage" role="status" aria-live="polite"></p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelBooking">取消</button><button type="submit" class="primary-button" id="submitBooking">提交预约</button></div>
     </form>
   </dialog>
