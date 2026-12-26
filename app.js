@@ -94,7 +94,8 @@
     state.currentHistoryDevice = null;
     state.statsSelection = [];
     state.statsRows = [];
-    state.statsRequestId++;
+    state.statsRequestId++;state.usageRequestId=(state.usageRequestId||0)+1;state.calendarRequestId=(state.calendarRequestId||0)+1;
+    state.page=1;state.search="";state.category="全部";$("#deviceSearch").value="";
     state.stale = false;
     state.usagePage = 1;
     state.usageTotal = 0;
@@ -151,7 +152,7 @@
   }
   function showError(message) {
     state.stale = true;
-    setStatus("连接中断", "offline", "暂时无法连接");
+    setStatus("离线 · 只读", "offline", "暂时无法连接");
     $("#reserveButton").disabled = true;
     $("#bookingHint").textContent = "连接中断，暂不能预约。";
   }
@@ -328,22 +329,25 @@
     const requestedDeviceId = state.selectedDeviceId;
     const requestedYear = state.currentYear;
     const requestedMonth = state.currentMonth;
+    const requestId = state.calendarRequestId = (state.calendarRequestId||0)+1;
+    const range=calendarRange();
     state.calendarReady = false;
     state.calendarDeviceId = requestedDeviceId;
     state.calendarEvents = [];
     renderCalendar();
     try {
       const result = await window.Service.getCalendar({
-        year: requestedYear, month: requestedMonth, deviceId: requestedDeviceId
+        year: requestedYear, month: requestedMonth, deviceId: requestedDeviceId, ...range
       });
-      if (requestedDeviceId !== state.selectedDeviceId || requestedYear !== state.currentYear || requestedMonth !== state.currentMonth) return;
-      state.calendarEvents = normalizeEvents(result.data);
+      if (requestId !== state.calendarRequestId || requestedDeviceId !== state.selectedDeviceId || requestedYear !== state.currentYear || requestedMonth !== state.currentMonth) return;
+      const receiptDates=new Set(readReceipts().filter(r=>r.id===requestedDeviceId).flatMap(r=>r.dates));
+      state.calendarEvents = normalizeEvents(result.data).map(e=>({...e,mine:e.booked&&receiptDates.has(e.date)}));
       state.calendarReady = true;
       state.calendarDeviceId = requestedDeviceId;
       updateConnection(result);
       renderCalendar();
     } catch (error) {
-      if (requestedDeviceId !== state.selectedDeviceId || requestedYear !== state.currentYear || requestedMonth !== state.currentMonth) return;
+      if (requestId !== state.calendarRequestId || requestedDeviceId !== state.selectedDeviceId || requestedYear !== state.currentYear || requestedMonth !== state.currentMonth) return;
       state.calendarEvents = [];
       state.calendarReady = false;
       state.calendarDeviceId = requestedDeviceId;
@@ -352,10 +356,23 @@
     }
   }
 
+  function calendarRange(){
+    if(state.currentView==="month"||!state.selectedDate)return {};
+    const first=new Date(state.selectedDate+"T00:00:00"),last=new Date(first);
+    if(state.currentView==="week"){
+      first.setDate(first.getDate()-(first.getDay()+6)%7);
+      last.setTime(first.getTime());last.setDate(first.getDate()+6);
+    }
+    return {rangeStart:dateKey(first),rangeEnd:dateKey(last)};
+  }
   function renderCalendar(error) {
-    $("#monthTitle").textContent = state.currentYear + "年" + String(state.currentMonth).padStart(2, "0") + "月";
+    const span=calendarRange();
+    $("#monthTitle").textContent = state.currentView==="day" ? state.selectedDate : state.currentView==="week" ? span.rangeStart+" — "+span.rangeEnd : state.currentYear + "年" + String(state.currentMonth).padStart(2, "0") + "月";
+    const step=state.currentView==="day"?"一天":state.currentView==="week"?"一周":"个月";
+    $("#prevMonth").setAttribute("aria-label","上"+step);$("#nextMonth").setAttribute("aria-label","下"+step);
     $("#calendarYear").value = String(state.currentYear);
     $("#calendarMonth").value = String(state.currentMonth);
+    document.dispatchEvent(new Event("select:sync"));
     const grid = $("#calendarDays");
     if (!state.selectedDeviceId) {
       grid.classList.remove("is-day-view");
@@ -411,7 +428,7 @@
 
   async function handleDateSelection(date) {
     state.selectedDate = date;
-    
+    if(state.currentView!=="month"){state.currentYear=Number(date.slice(0,4));state.currentMonth=Number(date.slice(5,7));}
     state.usagePage = 1;
     state.currentView = state.currentView || "month";
     $("#usageDate").textContent = prettyDate(date);
@@ -439,10 +456,11 @@
   function renderUsage(records, mode, total) {
     const tbody = $("#usageRows");
     $("#usageTitle").textContent = mode === "history" ? "设备登记历史" : "当日使用登记";
+    $("#backToDaily").hidden=mode!=="history";
     $("#usageDataNote").textContent = "";
     state.usageTotal = Number.isFinite(Number(total)) ? Number(total) : records.length;
     const maxPages = Math.max(1, Math.ceil(state.usageTotal / pageSize));
-    $("#usagePageLabel").textContent = "第 " + state.usagePage + " / " + maxPages + " 页";
+    $("#usagePageLabel").textContent = "共 "+state.usageTotal+" 条 · 第 " + state.usagePage + " / " + maxPages + " 页";
     $("#usagePrev").disabled = state.usagePage <= 1;
     $("#usageNext").disabled = state.usagePage >= maxPages;
     if (!records.length) {
@@ -473,6 +491,7 @@
   }
   async function loadDailyUsage() {
     if (!state.selectedDate) { renderUsage([], "used"); return; }
+    const requestId=state.usageRequestId=(state.usageRequestId||0)+1;
     try {
       const result = await window.Service.getDailyUsage({
         date: state.selectedDate,
@@ -480,11 +499,14 @@
         page: state.usagePage,
         pageSize
       });
+      if(requestId!==state.usageRequestId)return;
       updateConnection(result);
       const payload = unwrap(result.data);
       renderUsage(listFrom(payload), state.usageStatus, field(payload, ["total", "totalCount", "count"], undefined));
     } catch (error) {
+      if(requestId!==state.usageRequestId)return;
       renderUsage([], state.usageStatus);
+      $("#usageRows").innerHTML='<tr><td colspan="6" class="table-empty">暂无法读取该日登记记录，请重试。</td></tr>';
       showError(error.message);
     }
   }
@@ -493,6 +515,7 @@
     if (state.route === "devices") navigate("home");
     if (state.currentHistoryDevice !== device) state.usagePage = 1;
     state.currentHistoryDevice = device;
+    const requestId=state.usageRequestId=(state.usageRequestId||0)+1;
     state.usagePage = Math.max(1, state.usagePage);
     state.selectedDeviceId = deviceId(device);
     if (state.calendarDeviceId !== state.selectedDeviceId) await loadCalendar();
@@ -500,12 +523,15 @@
     $("#usageDate").textContent = "按登记时间排列";
     try {
       const result = await window.Service.getDeviceHistory(deviceId(device), { page: state.usagePage, pageSize });
+      if(requestId!==state.usageRequestId)return;
       updateConnection(result);
       const payload = unwrap(result.data);
       renderUsage(listFrom(payload), "history", field(payload, ["total", "totalCount", "count"], undefined));
       $("#usagePanel").scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch (error) {
+      if(requestId!==state.usageRequestId)return;
       renderUsage([], "history");
+      $("#usageRows").innerHTML='<tr><td colspan="6" class="table-empty">暂无法读取设备历史，请重试。</td></tr>';
       showError(error.message);
     }
   }
@@ -562,13 +588,16 @@
     if (state.selectedDeviceId) select.value = state.selectedDeviceId;
   }
   function renderBookingDates() {
+    $("#bookingDateCount").textContent=state.bookingDates.length+" / 5 天";
     $("#selectedDates").innerHTML = state.bookingDates.map((date) => '<button class="date-chip '+((state.bookingConflicts||[]).includes(date)?'is-conflict':'')+'" type="button" data-remove-date="' + escapeHtml(date) + '" title="移除日期">' + escapeHtml(date) + " ×</button>").join("");
     $$("[data-remove-date]").forEach((button) => button.addEventListener("click", () => {
       state.bookingDates = state.bookingDates.filter((date) => date !== button.dataset.removeDate);
+      $("#bookingMessage").textContent="";
       renderBookingDates();
     }));
   }
-  function openBooking() {
+  async function openBooking() {
+    if ($("#bookingDialog").open)return;
     if (!window.Service.online || state.stale) { notify("连接中断，不能提交预约"); return; }
     if (!state.selectedDeviceId || !state.selectedDate) { notify("请先选择设备和日期"); return; }
     const selected = state.allDevices.find((device) => deviceId(device) === state.selectedDeviceId);
@@ -585,6 +614,23 @@
     $("#bookingMessage").textContent = "";
     $("#bookingMessage").className = "form-message";
     $("#bookingDialog").showModal();
+    // Validate selectable devices using the instructor's dedicated endpoint.
+    const submit=$("#submitBooking");submit.disabled=true;
+    const bookingOpenId=state.bookingOpenId=(state.bookingOpenId||0)+1;
+    try{
+      const result=await window.Service.getDeviceNos();
+      if(!$("#bookingDialog").open||bookingOpenId!==state.bookingOpenId)return;
+      const allowed=new Set(listFrom(result.data).map(String));
+      if(!allowed.size){$("#bookingMessage").textContent="当前没有可预约设备。";return;}
+      const select=$("#bookingDevice");
+      for(const option of select.options)option.disabled=!allowed.has(option.value);
+      if(!allowed.has(select.value)){select.value=Array.from(select.options).find(o=>!o.disabled)?.value||"";}
+      state.selectedDeviceId=select.value;document.dispatchEvent(new Event("select:sync"));
+      if(!select.value){$("#bookingMessage").textContent="当前没有可预约设备。";return;}
+      submit.disabled=false;
+    }catch(error){
+      if(bookingOpenId===state.bookingOpenId)$("#bookingMessage").textContent="暂无法获取可预约设备，请关闭窗口后重试。";
+    }
   }
   function renderBookingAlternatives(deviceId, dates, startTime, endTime, message) {
     $("#bookingMessage").textContent = message;
@@ -596,6 +642,7 @@
   }
   async function submitBooking(event) {
     event.preventDefault();
+    if ($("#submitBooking").disabled)return;
     if (!state.bookingDates.length || !state.selectedDeviceId) {
       $("#bookingMessage").textContent = "请选择设备和至少一个日期。";
       return;
@@ -615,6 +662,7 @@
 
     $("#slotSuggestions").innerHTML = "";
     const button = $("#submitBooking");
+    if(button.disabled)return;
     button.disabled = true;
     button.textContent = "正在提交…";
     try {
@@ -624,7 +672,7 @@
       });
       const payload = unwrap(result.data);
       const message = field(payload, ["message", "msg"], "预约成功。");
-      window.AuthService?.recordBooking(requestedDeviceId, requestedDates);
+      try { window.AuthService?.recordBooking(requestedDeviceId, requestedDates); } catch(error) { console.warn("Local account record unavailable",error); }
       saveReceipt(requestedDeviceId, requestedDevice ? deviceName(requestedDevice) : requestedDeviceId, requestedDates);
       $("#bookingMessage").textContent = "提交成功：" + (requestedDevice ? deviceName(requestedDevice) : requestedDeviceId) + "，" + requestedDates.join("、") + "。" + message;
       $("#bookingMessage").classList.add("success");
@@ -635,9 +683,9 @@
       
       $("#selectedDeviceLabel").textContent = (requestedDevice ? deviceName(requestedDevice) : requestedDeviceId) + " · " + requestedDeviceId;
       $("#usageDate").textContent = prettyDate(state.selectedDate);
-      notify("预约成功");
       state.bookingMode = false;
       $("#bookingDialog").close();
+      notify("预约成功");
       renderDevices();
       await loadDevices();
     } catch (error) {
@@ -736,6 +784,7 @@
     const isCumulative = state.statsPeriod === "all";
     const isPendingCustom = state.statsPeriod === "custom" && !range;
     $("#statsChartTitle").textContent = isCumulative ? "设备累计使用次数对比" : "设备区间登记次数对比";
+    $("#exportStats").disabled=true;
     $("#statsRange").textContent = isCumulative ? "累计使用" : (range ? range.start + " 至 " + range.end : "待选区间");
     $("#selectedUsageTotalLabel").textContent = isCumulative ? "使用次数合计" : "区间登记次数合计";
     $("#selectedUsageAverageLabel").textContent = isCumulative ? "平均使用次数" : "平均区间登记次数";
@@ -803,6 +852,7 @@
       state.statsRows = rows;
       renderStatsSummary(rows);
       renderStatsChart(rows, range);
+      $("#exportStats").disabled=!rows.length;
     } catch (error) {
       if (requestId !== state.statsRequestId) return;
       state.statsRows = [];
@@ -821,10 +871,13 @@
     $(".workspace").hidden = !["home","devices"].includes(route);
     $("#adminPanel").hidden = route !== "adminPanel";
     $("#adminNavLink").hidden = !state.adminView;
+    $("#adminServicesNav").hidden = !state.adminView;
+    $$(".main-nav a:not(.admin-nav-link)").forEach(a=>a.hidden=state.adminView);
     $("#userViewButton").setAttribute("aria-pressed", String(!state.adminView));
     $("#adminViewButton").setAttribute("aria-pressed", String(state.adminView));
     $$(".nav-link").forEach(link=>link.classList.toggle("active",link.getAttribute("href")==="#"+route));
     if (state.adminView) {
+      state.search="";state.category="全部";state.page=1;$("#deviceSearch").value="";$("#deviceCategory").value="";
       if (state.allDevices.length && !state.statsSelection.length) state.statsSelection=state.allDevices.map(deviceId);
       renderStatsDeviceOptions(); if (state.allDevices.length) loadStatistics();
     }
@@ -840,27 +893,15 @@
     const rows=readReceipts();
     $("#localReceipts").innerHTML='<h4>本机预约回执</h4>'+ (rows.length ? rows.map(r=>'<article class="compact-record"><div><strong>'+escapeHtml(r.name)+'</strong><span>'+escapeHtml(r.id)+'</span></div><p>'+escapeHtml(r.dates.join("、"))+'</p><small>'+escapeHtml(new Date(r.registered).toLocaleString("zh-CN"))+' · 提交成功</small></article>').join(""):'<p class="workflow-empty">暂无本机预约回执。</p>');
   }
-  function changeMonth(offset) {
-    state.currentMonth += offset;
-    if (state.currentMonth < 1) { state.currentMonth = 12; state.currentYear--; }
-    if (state.currentMonth > 12) { state.currentMonth = 1; state.currentYear++; }
-    if (state.currentYear < calendarMinYear) { state.currentYear = calendarMinYear; state.currentMonth = 1; }
-    if (state.currentYear > calendarMaxYear) { state.currentYear = calendarMaxYear; state.currentMonth = 12; }
-    state.calendarReady = false;
-    loadCalendar();
-  }
   function applyCalendarMonth() {
     const year = Number($("#calendarYear").value);
     const month = Number($("#calendarMonth").value);
     if (year < calendarMinYear || year > calendarMaxYear || month < 1 || month > 12) return;
-    state.currentYear = year;
-    state.currentMonth = month;
     state.currentView = "month";
     $$(".view-button").forEach((button) => button.classList.toggle("is-active", button.dataset.view === "month"));
     $("#monthYearPicker").hidden = true;
     $("#monthPickerToggle").setAttribute("aria-expanded", "false");
-    state.calendarReady = false;
-    loadCalendar();
+    moveCalendar(new Date(year,month-1,1));
   }
   function setStatsPeriod(period) {
     state.statsPeriod = period;
@@ -890,13 +931,25 @@
     loadStatistics();
   }
   function changeMonth(offset) {
-    state.currentMonth += offset;
-    if (state.currentMonth < 1) { state.currentMonth = 12; state.currentYear--; }
-    if (state.currentMonth > 12) { state.currentMonth = 1; state.currentYear++; }
-    if (state.currentYear < calendarMinYear) { state.currentYear = calendarMinYear; state.currentMonth = 1; }
-    if (state.currentYear > calendarMaxYear) { state.currentYear = calendarMaxYear; state.currentMonth = 12; }
-    state.calendarReady = false;
-    loadCalendar();
+    let day=new Date(state.selectedDate+"T00:00:00");
+    if(state.currentView==="month"){
+      day=new Date(state.currentYear,state.currentMonth-1+offset,1);
+    }else day.setDate(day.getDate()+offset*(state.currentView==="week"?7:1));
+    if(day.getFullYear()<calendarMinYear||day.getFullYear()>calendarMaxYear)return;
+    moveCalendar(day);
+  }
+  function moveCalendar(day){
+    state.currentYear=day.getFullYear();state.currentMonth=day.getMonth()+1;
+    state.selectedDate=dateKey(day);state.usagePage=1;state.currentHistoryDevice=null;
+    $("#usageDate").textContent=prettyDate(state.selectedDate);
+    updateConnection(null);loadCalendar();loadDailyUsage();
+  }
+  function exportStatistics(){
+    if(!state.statsRows.length){notify("暂无可导出的统计记录");return;}
+    const cell=value=>{const raw=String(value??"");return '"'+(/^[=+@-]/.test(raw)?"'"+raw:raw).replace(/"/g,'""')+'"';};
+    const rows=[["设备编号","设备名称","使用次数","统计范围"],...state.statsRows.map(r=>[r.No,r.Name,r.UseCount,$("#statsRange").textContent])];
+    const url=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=url;link.download="设备使用统计-"+dateKey(new Date())+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   function bindEvents() {
     document.addEventListener("workflow:update", () => renderDevices());
@@ -966,6 +1019,9 @@
       state.search = event.target.value.trim();
       state.searchTimer = setTimeout(() => { state.page = 1; renderDevices(); }, 180);
     });
+    $("#calendarToday").addEventListener("click",()=>moveCalendar(new Date()));
+    $("#backToDaily").addEventListener("click",()=>{state.currentHistoryDevice=null;state.usagePage=1;$("#usageDate").textContent=prettyDate(state.selectedDate);loadDailyUsage();});
+    $("#exportStats").addEventListener("click",exportStatistics);
     $("#prevMonth").addEventListener("click", () => changeMonth(-1));
     $("#nextMonth").addEventListener("click", () => changeMonth(1));
     $("#monthPickerToggle").addEventListener("click", () => {
@@ -996,7 +1052,7 @@
     $$(".view-button").forEach((button) => button.addEventListener("click", () => {
       state.currentView = button.dataset.view;
       $$(".view-button").forEach((item) => item.classList.toggle("is-active", item === button));
-      renderCalendar();
+      loadCalendar();
     }));
     $$(".segmented button").forEach((button) => button.addEventListener("click", () => {
       state.usageStatus = button.dataset.usage;
@@ -1021,7 +1077,7 @@
     $("#bookingForm").addEventListener("submit", submitBooking);
     $("#cancelBooking").addEventListener("click", () => $("#bookingDialog").close());
     $("#bookingDialog").addEventListener("close", () => { state.bookingMode = false; renderCalendar(); });
-    $("#bookingDevice").addEventListener("change", (event) => { state.selectedDeviceId = event.target.value;  loadCalendar(); });
+    $("#bookingDevice").addEventListener("change", (event) => { state.selectedDeviceId = event.target.value;state.bookingConflicts=[];renderBookingDates();$("#bookingMessage").textContent=""; });
     $("#addBookingDate").addEventListener("click", () => {
       const date = $("#bookingDatePicker").value;
       if (!date) { notify("先选择一个日期"); return; }
@@ -1031,10 +1087,13 @@
       state.bookingDates.push(date);
       state.bookingDates.sort();
       renderBookingDates();
+      $("#bookingMessage").textContent="已添加 "+date+"，共 "+state.bookingDates.length+" / 5 天。";
+      $("#bookingMessage").classList.add("success");
     });
 
-    $("#serverStatus").addEventListener("click", () => {
-      notify(window.Service.online ? "连接正常" : "连接中断，正在重试");
+    $("#serverStatus").addEventListener("click", async () => {
+      setStatus("连接中","","正在刷新");await loadDevices();
+      notify(window.Service.online&&!state.stale?"连接正常":"暂未恢复连接");
     });
   }
   async function enterCourseGuest() {
