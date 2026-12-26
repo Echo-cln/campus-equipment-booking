@@ -72,7 +72,7 @@ try:
         expect(page.locator("#adminPanel")).to_be_visible()
         expect(page.locator("#selectedDeviceTotal")).to_have_text("8")
         expect(page.locator("#adminAccountButton")).to_have_count(0)
-        expect(page.locator("#adminAccountRecords .compact-record")).to_have_count(9)
+        expect(page.locator("#adminAccountRecords .compact-record")).to_have_count(11)
         page.locator("#clearSelection").click()
         page.locator(".admin-device-row input").first.check()
         page.locator("#statsNext").click()
