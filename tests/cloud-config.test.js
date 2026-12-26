@@ -14,23 +14,23 @@ for (const endpoint of ["getDevices", "getRecordByNo", "getRecordByDate", "getDe
   assert(api.includes('"' + endpoint + '"'), "course API adapter includes " + endpoint);
 }
 assert(html.includes('src="course-api.js?v='), "course API adapter is loaded");
-assert(html.includes('id="guestEntry"'), "course-only guest entry exists");
-assert(html.includes("按日期登记"), "booking UI explains date-only service contract");
-assert(!html.includes('id="bookingStartTime"') && !html.includes('id="bookingEndTime"'), "unsupported time fields are not shown");
+assert(!html.includes('id="guestEntry"'), "guest entry removed");
+assert(html.includes("相同使用时段"), "booking UI explains multi-date time rules");
+assert(html.includes('id="bookingStartTime"') && html.includes('id="bookingEndTime"'), "booking time fields shown");
 assert(!html.includes('id="bookingPurpose"'), "unsupported purpose field is not shown");
-assert(app.includes("enterCourseGuest"), "course guest mode can enter without optional auth");
-assert(cloud.includes("CourseApi.getDevices") && cloud.includes("CourseApi.registerDevice"), "core data and writes route to teacher service");
+assert(!app.includes("enterCourseGuest") && html.includes('data-auth-action="signup"'), "login required and registration restored");
+assert(cloud.includes("CourseApi.getDevices") && cloud.includes("/local-booking"), "core data and writes route to teacher service");
 assert(api.includes("UseDates") && api.includes("getRecordByDate"), "registration and date query parameters are mapped");
 assert(api.includes("localStorage") && api.includes("staleMode"), "read-only offline snapshots are supported");
 assert(cloud.includes("stale:result.stale") && cloud.includes("CourseApi.stale"), "offline state is propagated to UI");
 assert(config.includes("http://127.0.0.1:5500/course-api"), "same-origin local proxy endpoint is configured");
 assert(read("dev-server.py").includes("ALLOWED_ENDPOINTS"), "local proxy allow-lists documented course endpoints");
 assert(!/service[_-]?role\s*[:=]/i.test(config), "browser config contains no privileged Supabase key");
-console.log("Course API contract checks passed: endpoints, guest entry, date-only booking, data source and public-key hygiene.");
+console.log("Course API contract checks passed: endpoints, mandatory login, timed booking, data source and public-key hygiene.");
 
 assert(cloud.includes("get online() { return reachable; }"), "service online state reflects successful requests");
 assert(!api.includes('available:true,status:"available"'), "course API does not invent an equipment availability state");
-assert(!app.includes('$("#bookingStartTime")') && !app.includes('$("#bookingEndTime")'), "date-only booking has no dead time-slot handlers");
+assert(app.includes('$("#bookingStartTime")') && app.includes('$("#bookingEndTime")'), "timed booking handlers");
 assert(app.includes("day.getFullYear()<calendarMinYear") && app.includes("day.getFullYear()>calendarMaxYear"), "calendar navigation respects configured year bounds");
 console.log("Service-state and date-only workflow regression checks passed.");
 
@@ -58,6 +58,7 @@ console.log("Local service dependency checks passed.");
   const data = new Map();
   const context = {
     window: {},
+    fetch:async()=>({ok:true,json:async()=>({user:{id:"u3",role:"user",displayName:"周明轩"}})}),
     document: { addEventListener() {} },
     localStorage: { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) },
   };
@@ -73,7 +74,7 @@ console.log("Local service dependency checks passed.");
   assert.equal(rows.filter(r => r.allow_coordination).length,2);
   // Login state is local in this isolated fixture; no production account is used.
   data.set(key+":session","u3");
-  service.init();
+  await service.init();
   const slots = await service.rest("rpc/reservation_slots", {method:"POST",body:{p_from:new Date().toISOString(),p_to:new Date(Date.now()+14*86400000).toISOString()}});
   assert.equal(slots.length,2);
   assert(slots.every(r => r.reservation_id === r.id && !r.is_mine));
