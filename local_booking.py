@@ -99,7 +99,7 @@ def domain(table, method, query, body, user, base, demo=False):
             if not no or not body.get("note"):raise ValueError("请选择设备并填写维护内容。")
             # Do not silently invalidate an already registered date.
             existing=upstream(base,"getRecordByNo",no=no,start=day,end=day)
-            if any(str(r.get("No"))==no and course_day(r.get("UseDate"))==day for r in existing):
+            if any(str(r.get("No",no))==no and course_day(r.get("UseDate"))==day for r in existing):
                 raise ValueError("该日期已有登记，请协调后安排其他日期。")
             if any(r["device_no"]==no and r["date"]==day for r in db[table]):raise ValueError("此设备该日已有维护安排。")
             row=dict(id=secrets.token_hex(12),device_no=no,date=day,starts_at=day+"T00:00:00",ends_at=day+"T23:59:59",note=str(body["note"])[:120],created_by=user["id"])
@@ -144,8 +144,14 @@ def book(body,user,base):
         conflicts=[d for d in days if any(str(r.get("No"))==no and course_day(r.get("UseDate"))==d for r in existing)]
         if conflicts:return dict(error="已有预约："+ "、".join(conflicts),conflicts=conflicts)
         result=upstream(base,"regDevice",No=no,UseDates=",".join(sorted(days)))
-        if result not in ([],True,"true"):
-            return dict(error="登记未完全确认，请查看设备历史后再试。",conflicts=[course_day(x) for x in result] if isinstance(result,list) else [])
+        reported_conflicts = [d for d in days if isinstance(result,list) and any(course_day(x)==d for x in result)]
+        if reported_conflicts:
+            return dict(error="以下日期已被占用："+ "、".join(reported_conflicts),conflicts=reported_conflicts)
+        # WCF may return a different success representation. Verify against the
+        # authoritative registration history instead of rejecting its shape.
+        acknowledged = result in ([],True,"true")
+        if not acknowledged:
+            print("regDevice response:",repr(result),flush=True)
         # Preserve the submitted details even if the confirmation read is delayed.
         rows=[]
         for day in days:
@@ -163,7 +169,7 @@ def book(body,user,base):
                 row["registration_raw"]=str(match.get("RegTime",""))
         save(db)
         if any(r["status"]!="confirmed" for r in rows):
-            return dict(error="部分登记尚未确认，请查看设备历史。")
+            return dict(error="登记结果待确认："+ "、".join(r["date"] for r in rows if r["status"]!="confirmed")+"。请勿重复提交；请检查设备历史。")
         return dict(items=rows,message="预约已登记。")
 
 
