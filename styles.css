@@ -2730,3 +2730,23 @@ body[data-page="adminServices"] .admin-service{padding:0;border:0;background:tra
 .message-item .chat-message{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 #chatBackToInbox{margin:0 0 12px}
 @media(max-width:760px){#adminOperationsPane{grid-template-columns:1fr}.admin-catalog-toolbar{gap:10px}.inbox-row{padding:12px;gap:8px}.message-bell{width:36px;height:36px}.admin-subnav{max-width:none}}
+
+/* Navigation and management */
+.topbar .nav-link{font-size:16px;font-weight:600;letter-spacing:.01em}
+.topbar .top-actions{gap:12px}
+.topbar .top-actions button,.view-label,.identity-chip{font-size:15px}
+.view-label{display:inline-flex;align-items:center;justify-content:center;padding:9px 14px;border-radius:10px;background:#526b59;color:#fff;font-weight:600;white-space:nowrap}
+body[data-page="adminRecords"] .hero,body[data-page="adminRecords"] .guide-section,
+body[data-page="adminRecords"] .notices-section,body[data-page="adminRecords"] .service-user-grid,
+body[data-page="adminRecords"] .coordination-board,body[data-page="adminRecords"] .notice-board,
+body[data-page="adminRecords"] #adminService{display:none!important}
+body[data-page="adminRecords"] .service-desk{display:block!important}
+#adminRecords[hidden]{display:none!important}
+.admin-record-page{margin-top:20px}
+.admin-record-filters{display:flex;gap:16px;flex-wrap:wrap;margin:18px 0}
+.admin-record-filters label{display:grid;gap:6px;flex:1;min-width:170px}
+.admin-record-filters input,.admin-record-filters select{border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:#fffdf8;font:inherit;color:inherit}
+#adminOperationsPane>section:first-child{grid-column:1}
+#adminOperationsPane>section:nth-child(2){grid-column:2;grid-row:1}
+#reservationManageTimes[hidden]{display:none!important}
+@media(max-width:760px){#adminOperationsPane>section:first-child,#adminOperationsPane>section:nth-child(2){grid-column:auto;grid-row:auto}.topbar .nav-link{font-size:15px}}

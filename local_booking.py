@@ -57,6 +57,18 @@ def directory(base):
     return {str(d["No"]):d for d in rows}
 
 
+def notify(db, row, title, content):
+    db.setdefault("notifications", []).append(dict(id=secrets.token_hex(12),
+        owner_id=row["owner_id"], title=title, body=content, device_no=row["device_no"],
+        reservation_id=row["id"], created_at=datetime.now().isoformat(timespec="seconds"), read_at=None))
+
+
+def affected_notice(db, no, reason):
+    for row in db["reservations"] + db.get("demo_reservations", []):
+        if row["device_no"] == no and row["status"] == "confirmed" and row["ends_at"] > datetime.now().isoformat():
+            notify(db, row, "设备安排已变更", reason + "。请查看预约记录并联系设备管理员。")
+
+
 def domain(table, method, query, body, user, base, demo=False):
     with LOCK:
         db=read()
@@ -68,6 +80,42 @@ def domain(table, method, query, body, user, base, demo=False):
             if table=="booking_metadata":
                 return [{k:r[k] for k in ("device_no","date","start_time","end_time","duration_minutes","owner_name","owner_id","registration_raw")} for r in db["reservations"]]
             return db[table]
+        if table=="reservations" and method=="PATCH":
+            if user["role"]!="admin":
+                raise PermissionError("需要管理端账号。")
+            rid=str(query.get("id","")).removeprefix("eq.")
+            row=next((r for r in coordination_reservations(db,base,demo) if r["id"]==rid),None)
+            if not row or row["status"]!="confirmed":
+                raise ValueError("只能调整已确认的预约。")
+            reason=str(body.get("reason","")).strip()
+            if not 1<=len(reason)<=240:raise ValueError("请填写调整原因（最多 240 字）。")
+            if body.get("status")=="cancelled":
+                row["status"]="cancelled"
+                row["allow_coordination"]=False
+                row["change_reason"]=reason
+                notify(db,row,"预约已撤销",reason+"。原课程系统登记可能仍占用该日期，请联系管理员处理。")
+            elif "start_time" in body and "end_time" in body:
+                start,end=body["start_time"],body["end_time"]
+                if not all(isinstance(x,str) and re.fullmatch(r"\d{2}:\d{2}",x) for x in (start,end)):
+                    raise ValueError("请选择有效时间。")
+                st,et=time.fromisoformat(start),time.fromisoformat(end)
+                minutes=(et.hour*60+et.minute)-(st.hour*60+st.minute)
+                rule=equipment(db,row["device_no"])
+                days,opens,closes=hours(rule["open_hours"])
+                weekday=date.fromisoformat(row["date"]).weekday()
+                if rule["status"]!="available" or (days=="工作日" and weekday>=5) or (days=="周末" and weekday<5):
+                    raise ValueError("设备当前状态或开放日期不允许调整时段。")
+                if any(w["device_no"]==row["device_no"] and w["date"]==row["date"] for w in db["maintenance_windows"]):
+                    raise ValueError("该日期已安排维护。")
+                if minutes<=0 or minutes>rule["max_duration_minutes"] or start<opens or end>closes:
+                    raise ValueError("时段须在设备开放时间及最长借用时长内。")
+                if datetime.combine(date.fromisoformat(row["date"]),st)<=datetime.now():
+                    raise ValueError("调整后的开始时间已过期。")
+                row.update(start_time=start,end_time=end,duration_minutes=minutes,
+                    starts_at=row["date"]+"T"+start,ends_at=row["date"]+"T"+end,change_reason=reason)
+                notify(db,row,"预约时段已调整",row["date"]+" "+start+"—"+end+"。原因："+reason)
+            else:raise ValueError("不支持的预约调整。")
+            save(db);return [row]
         if user["role"]!="admin" or table not in ("equipment","maintenance_windows"):
             raise PermissionError("需要管理端账号。")
         if table=="equipment" and method=="PATCH":
@@ -80,7 +128,10 @@ def domain(table, method, query, body, user, base, demo=False):
             if "open_hours" in changes:hours(changes["open_hours"])
             if "max_duration_minutes" in changes and (type(changes["max_duration_minutes"]) is not int or not 1<=changes["max_duration_minutes"]<=1440):
                 raise ValueError("最长借用时长须为 1–1440 分钟。")
-            db["equipment"][no]=equipment(db,no)|changes
+            previous=equipment(db,no)
+            db["equipment"][no]=previous|changes
+            if any(previous.get(k)!=db["equipment"][no].get(k) for k in ("status","open_hours","max_duration_minutes")):
+                affected_notice(db,no,"设备状态或开放规则已更新")
             result=[db["equipment"][no]]
         elif table=="equipment" and method=="POST":
             actual=directory(base)
@@ -97,13 +148,12 @@ def domain(table, method, query, body, user, base, demo=False):
             if date.fromisoformat(day)<date.today():raise ValueError("维护日期已过期。")
             if no not in directory(base):raise ValueError("未找到设备。")
             if not no or not body.get("note"):raise ValueError("请选择设备并填写维护内容。")
-            # Do not silently invalidate an already registered date.
-            existing=upstream(base,"getRecordByNo",no=no,start=day,end=day)
-            if any(str(r.get("No",no))==no and course_day(r.get("UseDate"))==day for r in existing):
-                raise ValueError("该日期已有登记，请协调后安排其他日期。")
             if any(r["device_no"]==no and r["date"]==day for r in db[table]):raise ValueError("此设备该日已有维护安排。")
             row=dict(id=secrets.token_hex(12),device_no=no,date=day,starts_at=day+"T00:00:00",ends_at=day+"T23:59:59",note=str(body["note"])[:120],created_by=user["id"])
             db[table].append(row);result=[row]
+            for booking in db["reservations"]+db.get("demo_reservations",[]):
+                if booking["device_no"]==no and booking["date"]==day and booking["status"]=="confirmed":
+                    notify(db,booking,"预约日期安排维护",str(body["note"])+"。请联系管理员调整或撤销预约。")
         else:raise ValueError("不支持的操作。")
         save(db);return result
 
@@ -206,6 +256,13 @@ def messaging(action, body, user, base, demo=False):
         conversations = db.setdefault("conversations", [])
         messages = db.setdefault("chat_messages", [])
         now = datetime.now().isoformat(timespec="seconds")
+        if action=="notifications":
+            return sorted((r for r in db.get("notifications",[]) if r["owner_id"]==uid),key=lambda r:r["created_at"],reverse=True)
+        if action=="read_notification":
+            row=next((r for r in db.get("notifications",[]) if r["id"]==body.get("id") and r["owner_id"]==uid),None)
+            if not row:raise PermissionError("无权查看此通知。")
+            row["read_at"]=now
+            save(db);return row
         if action in ("slots", "coordination", "start"):
             reservations = coordination_reservations(db, base, demo)
             if action == "slots":

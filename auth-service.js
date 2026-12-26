@@ -95,6 +95,8 @@
       db.reservations=[...records,...db.reservations.filter(r=>r.source!=="course"&&r.source!=="demo_coordination"&&!String(r.id).startsWith("coordination-"))];
     }
     if(path==="rpc/reservation_slots")return authRequest("/local-messaging",{action:"slots"});
+    if(path==="reservations"&&method==="PATCH"&&!Object.hasOwn(body,"allow_coordination"))
+      return authRequest("/local-domain",{table:path,method,body,query:q});
     if(path==="reservations"&&method==="PATCH"&&Object.hasOwn(body,"allow_coordination"))
       return authRequest("/local-messaging",{action:"coordination",reservation_id:String(q.id||"").replace(/^eq\./,""),allow:body.allow_coordination});
     if(!["reservations","issues","waitlist","maintenance_windows","announcements","equipment","messages"].includes(path))throw new Error("不支持的记录类型。");
@@ -170,12 +172,20 @@
   }
   async function refreshInbox(){
     if(!identity)return;
-    const epoch=messageEpoch,rows=await messaging("inbox");
+    const epoch=messageEpoch,[rows,notices]=await Promise.all([messaging("inbox"),messaging("notifications")]);
     if(epoch!==messageEpoch||!identity)return;
-    setUnread(rows);
+    setUnread([...rows,...notices.map(n=>({unread:n.read_at?0:1}))]);
     if(!$("#messageInbox").open)return;
     const list=$("#messageInboxList");list.replaceChildren();
-    if(!rows.length){const p=document.createElement("p");p.className="workflow-empty";p.textContent="暂无消息。预约协调中的新消息会显示在这里。";list.append(p);return;}
+    for(const notice of notices){
+      const item=document.createElement("article");item.className="inbox-row"+(notice.read_at?"":" is-unread");
+      const details=document.createElement("div"),title=document.createElement("strong"),body=document.createElement("p"),time=document.createElement("small");
+      title.textContent=notice.title+" · "+deviceLabel(notice.device_no);body.textContent=notice.body;body.style.whiteSpace="pre-wrap";time.textContent=dateLabel(notice.created_at);
+      details.append(title,body,time);item.append(details);
+      if(!notice.read_at){const button=document.createElement("button");button.type="button";button.className="secondary-button";button.textContent="标为已读";button.onclick=async()=>{try{await messaging("read_notification",{id:notice.id});await refreshInbox();}catch(error){button.textContent="读取失败，请重试";}};item.append(button);}
+      list.append(item);
+    }
+    if(!rows.length&&!notices.length){const p=document.createElement("p");p.className="workflow-empty";p.textContent="暂无消息。预约协调中的新消息会显示在这里。";list.append(p);return;}
     for(const row of rows){
       const item=document.createElement("article");item.className="inbox-row"+(row.unread?" is-unread":"");
       const details=document.createElement("div"), heading=document.createElement("strong"), booking=document.createElement("small"), preview=document.createElement("p"), time=document.createElement("small");

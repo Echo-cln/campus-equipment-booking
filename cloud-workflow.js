@@ -5,7 +5,7 @@
   const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   let identity=null, devices=[];
-  const labels={pending:"待管理员确认",confirmed:"已确认",cancel_requested:"申请取消",completed:"已完成",cancelled:"已取消"};
+  const labels={pending:"登记待核实",confirmed:"已登记",cancel_requested:"申请取消",completed:"已完成",cancelled:"已撤销"};
   const category={"设备维护":"maintenance","设备故障":"fault","使用提醒":"notice","项目更新":"update"};
   // Permanent platform notices are editorial content, not fabricated booking records.
   const presetNotices=[
@@ -92,18 +92,36 @@
       $("#reservationCount").textContent=data.length+" 条";
       const adminRecords=$("#adminAccountRecords");
       if(adminRecords&&identity.role==="admin"){
-        adminRecords.innerHTML=data.map(r=>'<article class="compact-record"><div><strong>'+esc((r.owner_name||window.AuthService.accountName(r.owner_id)))+' · '+esc(devices.find(d=>String(d.No)===String(r.device_no))?.Name||r.device_no)+'</strong><span>'+esc(labels[r.status]||r.status)+'</span></div><p>'+esc(dateTime(r.starts_at))+ (' — '+esc(dateTime(r.ends_at))+(r.duration_minutes?" · "+r.duration_minutes+" 分钟":""))+'</p><small>'+esc(r.device_no)+' · '+esc(r.purpose)+'</small></article>').join("")||'<p class="workflow-empty">暂无账号使用记录。</p>';
+        const render=()=>{
+          const query=$("#adminRecordSearch").value.trim().toLowerCase(), status=$("#adminRecordStatus").value;
+          const filtered=data.filter(r=>(status==="all"||r.status===status)&&[r.owner_name,r.owner_id,devices.find(d=>String(d.No)===String(r.device_no))?.Name,r.device_no].join(" ").toLowerCase().includes(query));
+          adminRecords.innerHTML=filtered.map(r=>{
+            const name=devices.find(d=>String(d.No)===String(r.device_no))?.Name||r.device_no;
+            return '<article class="compact-record"><div><strong>'+esc(r.owner_name||window.AuthService.accountName(r.owner_id))+' · '+esc(name)+'</strong><span>'+esc(labels[r.status]||r.status)+'</span></div><p>'+esc(dateTime(r.starts_at))+' — '+esc(dateTime(r.ends_at))+(r.duration_minutes?" · "+esc(r.duration_minutes)+" 分钟":"")+'</p><small>'+esc(r.device_no)+' · '+esc(r.purpose||"设备预约")+'</small>'+(r.change_reason?'<p>调整原因：'+esc(r.change_reason)+'</p>':"")+(r.status==="confirmed"?'<button type="button" class="secondary-button" data-manage-reservation="'+esc(r.id)+'">调整 / 撤销</button>':"")+'</article>';
+          }).join("")||'<p class="workflow-empty">没有符合条件的记录。</p>';
+          adminRecords.querySelectorAll("[data-manage-reservation]").forEach(b=>b.onclick=()=>openReservationManager(data.find(r=>r.id===b.dataset.manageReservation)));
+        };
+        $("#adminRecordSearch").oninput=render;$("#adminRecordStatus").onchange=render;render();
       }
       node.innerHTML=data.length?data.map(r=>{
         const d=devices.find(x=>x.No===r.device_no); const own=r.owner_id===identity.id;
         const device=d?d.Name:r.device_no;
         const coordination=own&&r.status==="confirmed"&&["course","demo_coordination"].includes(r.source)&&new Date(r.ends_at)>new Date()?'<button type="button" class="text-button" data-coordination="'+esc(r.id)+'" data-allow="'+String(!r.allow_coordination)+'">'+(r.allow_coordination?"关闭协调":"开放协调")+'</button>':"";
-        const buttons=(identity.role==="admin"&&r.status==="pending"?'<button type="button" class="text-button" data-reservation-state="confirmed" data-reservation="'+r.id+'">确认预约</button>':'')+(own&&r.source!=="course"&&["pending","confirmed"].includes(r.status)?'<button type="button" class="text-button" data-reservation-state="cancelled" data-reservation="'+r.id+'">取消预约</button>':'');
+        const buttons="";
         return '<article class="workflow-reservation"><div class="workflow-reservation-top"><span class="workflow-status">'+esc(labels[r.status]||r.status)+'</span><time>'+esc(dateTime(r.created_at))+'</time></div><div class="workflow-reservation-main"><h4>'+esc(device)+'</h4><span>'+esc(r.device_no)+'</span></div><div class="workflow-reservation-meta"><span>'+esc(dateTime(r.starts_at))+ (' — '+esc(dateTime(r.ends_at))+(r.duration_minutes?" · "+r.duration_minutes+" 分钟":""))+'</span><strong>'+esc(own?"我的预约":(r.owner_name||window.AuthService.accountName(r.owner_id)))+'</strong></div><p class="reservation-purpose">用途：'+esc(r.purpose)+'</p><div class="reservation-actions">'+buttons+coordination+'</div></article>';
       }).join(""):'<p class="workflow-empty">暂无预约记录。</p>';
       $$("[data-coordination]").forEach(b=>b.addEventListener("click",async()=>{try{await window.AuthService.rest("reservations",{method:"PATCH",query:{id:"eq."+b.dataset.coordination},body:{allow_coordination:b.dataset.allow==="true"},prefer:"return=representation"});await refresh();}catch(e){feedback("设置失败，请重试。",true);}}));
       $$('[data-reservation-state]').forEach(b=>b.addEventListener("click",()=>updateReservation(b.dataset.reservation,b.dataset.reservationState)));
     }catch(e){node.innerHTML='<p class="workflow-empty">读取预约失败：'+esc(e.message)+'</p>';}
+  }
+  let managing=null;
+  function openReservationManager(row){
+    if(!row||identity?.role!=="admin")return;
+    managing=row;$("#reservationManageInfo").textContent=(row.owner_name||row.owner_id)+" · "+(devices.find(d=>String(d.No)===String(row.device_no))?.Name||row.device_no)+" · "+row.date;
+    $("#reservationManageAction").value="cancel";$("#reservationManageTimes").hidden=true;
+    $("#manageStart").value=row.start_time||"";$("#manageEnd").value=row.end_time||"";
+    $("#manageReason").value="";$("#manageFeedback").textContent="撤销仅更新本平台记录，课程系统原登记可能仍占用日期。";
+    $("#reservationManageDialog").showModal();
   }
   async function updateReservation(id,status){
     try{await window.AuthService.rest("reservations",{method:"PATCH",query:{id:"eq."+id},body:{status},prefer:"return=representation"}); await refresh();}
@@ -151,6 +169,17 @@
   }
   async function refresh(){if(!identity?.id)return; await Promise.all([loadReservations(),loadIssues(),loadMaintenance(),loadAnnouncements(),loadWaitlist(),loadCoordination(),renderEquipmentManagement().catch(e=>feedback("设备记录读取失败："+e.message,true))]);}
   function bind(){
+    $("#reservationManageAction").onchange=()=>{
+      const time=$("#reservationManageAction").value==="time";$("#reservationManageTimes").hidden=!time;
+      $("#manageFeedback").textContent=time?"调整仅更新本平台当日使用时段。":"撤销仅更新本平台记录，课程系统原登记可能仍占用日期。";
+    };
+    $("#reservationManageForm").onsubmit=async e=>{
+      e.preventDefault();if(!managing||identity?.role!=="admin")return;
+      const reason=$("#manageReason").value.trim(),time=$("#reservationManageAction").value==="time";
+      const body=time?{start_time:$("#manageStart").value,end_time:$("#manageEnd").value,reason}:{status:"cancelled",reason};
+      try{await window.AuthService.rest("reservations",{method:"PATCH",query:{id:"eq."+managing.id},body});$("#reservationManageDialog").close();managing=null;await refresh();feedback("记录已更新，已通知原预约人。");}
+      catch(err){$("#manageFeedback").textContent=err.message;}
+    };
     $$("[data-admin-tab]").forEach(b=>b.addEventListener("click",()=>switchAdminTab(b.dataset.adminTab)));
     $("#adminEquipmentSearch").addEventListener("input",()=>{adminPage=1;renderManagementCards();});
     $("#adminEquipmentPrev").addEventListener("click",()=>{adminPage=Math.max(1,adminPage-1);renderManagementCards();});

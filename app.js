@@ -887,20 +887,21 @@
   }
   // Role switching changes presentation only; authenticated role remains unchanged.
   function navigate(route) {
-    if(["adminPanel","adminServices"].includes(route) && state.role!=="admin")return;
+    if(["adminPanel","adminServices","adminRecords"].includes(route) && state.role!=="admin")return;
     const routeChanged = state.route !== route;
     state.route = route;
-    $("#serviceDeskTitle").textContent=route==="adminServices"?"设备服务管理":"预约与设备服务";
-    state.adminView = ["adminPanel","adminServices"].includes(route);
+    $("#serviceDeskTitle").textContent=route==="adminServices"?"设备服务管理":route==="adminRecords"?"账号使用记录":"预约与设备服务";
+    state.adminView = ["adminPanel","adminServices","adminRecords"].includes(route);
     document.body.dataset.page = route;
     document.body.dataset.adminAccess = state.role === "admin" && state.identity?.id ? "true" : "false";
     $(".workspace").hidden = !["home","devices"].includes(route);
     $("#adminPanel").hidden = route !== "adminPanel";
     $("#adminNavLink").hidden = !state.adminView;
     $("#adminServicesNav").hidden = !state.adminView;
+    $("#adminRecordsNav").hidden = !state.adminView;
+    $("#adminRecords").hidden = route !== "adminRecords";
     $$(".main-nav a:not(.admin-nav-link)").forEach(a=>a.hidden=state.adminView);
-    $("#userViewButton").setAttribute("aria-pressed", String(!state.adminView));
-    $("#adminViewButton").setAttribute("aria-pressed", String(state.adminView));
+    $("#viewLabel").textContent = state.adminView ? "管理端" : "用户端";
     $$(".nav-link").forEach(link=>link.classList.toggle("active",link.getAttribute("href")==="#"+route));
     if (state.adminView) {
       state.search="";state.category="全部";state.page=1;$("#deviceSearch").value="";$("#deviceCategory").value="";
@@ -995,15 +996,7 @@
       openBooking(id);
     });
     $("#closeContactDialog").addEventListener("click", () => $("#contactDialog").close());
-    $$('a[href^="#"]').filter(a=>["#home","#devices","#serviceDesk","#guide","#notices","#adminPanel","#adminServices"].includes(a.getAttribute("href"))).forEach(link=>link.addEventListener("click",event=>{event.preventDefault();navigate(link.getAttribute("href").slice(1));}));
-    $("#userViewButton").addEventListener("click",()=>navigate("home"));
-    $("#adminViewButton").addEventListener("click",async()=>{
-      if(state.role!=="admin" || !state.identity?.id){
-        await window.AuthService.signOut();window.CloudWorkflow?.setContext(null);state.identity=null;state.role="user";state.adminView=false;window.AuthService.setMode("login");$("#loginAccount").value="";$("#loginPassword").value="";showLogin("admin");
-        $("#loginError").textContent="请选择管理端账号登录。";$("#loginAccount").focus();return;
-      }
-      navigate("adminPanel");
-    });
+    $$('a[href^="#"]').filter(a=>["#home","#devices","#serviceDesk","#guide","#notices","#adminPanel","#adminServices","#adminRecords"].includes(a.getAttribute("href"))).forEach(link=>link.addEventListener("click",event=>{event.preventDefault();navigate(link.getAttribute("href").slice(1));}));
     $("#deviceCategory").addEventListener("change",e=>{state.category=e.target.value||"全部";state.page=1;renderDevices();});
     $("#deviceSort").addEventListener("change",e=>{state.sort=e.target.value;state.page=1;renderDevices();});
 
