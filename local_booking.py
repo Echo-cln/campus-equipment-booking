@@ -146,13 +146,22 @@ def book(body,user,base):
         result=upstream(base,"regDevice",No=no,UseDates=",".join(sorted(days)))
         if result not in ([],True,"true"):
             return dict(error="登记未完全确认，请查看设备历史后再试。",conflicts=[course_day(x) for x in result] if isinstance(result,list) else [])
-        confirmed=upstream(base,"getRecordByNo",no=no,start=min(days),end=max(days))
+        # Preserve the submitted details even if the confirmation read is delayed.
         rows=[]
         for day in days:
-            match=next((r for r in confirmed if str(r.get("No"))==no and course_day(r.get("UseDate"))==day),None)
-            if match is None:continue
-            row=dict(id=secrets.token_hex(16),owner_id=user["id"],owner_name=user["displayName"],device_no=no,date=day,start_time=start,end_time=end,duration_minutes=minutes,starts_at=day+"T"+start,ends_at=day+"T"+end,purpose="设备预约",source="course",status="confirmed",allow_coordination=False,created_at=now.isoformat(),registration_raw=str(match.get("RegTime","")))
+            row=dict(id=secrets.token_hex(16),owner_id=user["id"],owner_name=user["displayName"],device_no=no,date=day,start_time=start,end_time=end,duration_minutes=minutes,starts_at=day+"T"+start,ends_at=day+"T"+end,purpose="设备预约",source="course",status="pending",allow_coordination=False,created_at=now.isoformat(),registration_raw="")
             db["reservations"].append(row);rows.append(row)
         save(db)
-        if len(rows)!=len(days):return dict(error="部分登记尚未确认，请查看设备历史。")
+        try:
+            confirmed=upstream(base,"getRecordByNo",no=no,start=min(days),end=max(days))
+        except (OSError,ValueError):
+            return dict(error="登记请求已提交，确认服务暂不可用。请先查看设备历史。")
+        for row in rows:
+            match=next((r for r in confirmed if str(r.get("No",no))==no and course_day(r.get("UseDate"))==row["date"]),None)
+            if match is not None:
+                row["status"]="confirmed"
+                row["registration_raw"]=str(match.get("RegTime",""))
+        save(db)
+        if any(r["status"]!="confirmed" for r in rows):
+            return dict(error="部分登记尚未确认，请查看设备历史。")
         return dict(items=rows,message="预约已登记。")
