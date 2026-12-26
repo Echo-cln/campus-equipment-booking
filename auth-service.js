@@ -7,7 +7,8 @@
     {id:"u1",email:"student1",displayName:"林知远",role:"user"},
     {id:"u2",email:"student2",displayName:"陈雨桐",role:"user"},
     {id:"u3",email:"student3",displayName:"周明轩",role:"user"},
-    {id:"a1",email:"admin",displayName:"设备管理员",role:"admin"}
+    {id:"a1",email:"admin",displayName:"设备管理员",role:"admin"},
+    {id:"u4",email:"1801135991@qq.com",displayName:"校园用户",role:"user"}
   ];
   let identity=null, mode="login";
   const $=s=>document.querySelector(s);
