@@ -79,9 +79,10 @@
     $("#calendarYear").value = String(state.currentYear);
     $("#calendarMonth").value = String(state.currentMonth);
   }
-  function showLogin() {
+  function showLogin(preferredRole = "") {
     document.body.classList.remove("is-authenticated");
     $("#loginScreen").hidden = false;
+    window.AuthService?.showQuickAccounts(preferredRole);
   }
   function clearLoadedServiceData() {
     state.devices = [];
@@ -198,8 +199,11 @@
     const container = $("#deviceList");
     const filtered = filteredDevices();
     state.totalDevices = filtered.length;
-    state.page = Math.min(state.page, Math.max(1, Math.ceil(filtered.length/pageSize)));
-    const visible = filtered.slice((state.page - 1) * pageSize, state.page * pageSize);
+    const fullCatalog = state.route === "devices";
+    const displayPageSize = fullCatalog ? Math.max(1, filtered.length) : pageSize;
+    state.page = Math.min(state.page, Math.max(1, Math.ceil(filtered.length/displayPageSize)));
+    const visible = filtered.slice((state.page - 1) * displayPageSize, state.page * displayPageSize);
+    $("#devicePagination").hidden = fullCatalog;
     $("#deviceCount").textContent = state.totalDevices + " 件设备";
     if (!visible.length) {
       container.innerHTML = '<div class="empty-state"><span class="empty-illustration">⌕</span><span>' +
@@ -217,7 +221,7 @@
       const statusClass = demoBlocked || condition.unavailable ? "busy" : (available === null ? "unknown" : (available ? "" : "busy"));
       const palette = ["#e6ede4", "#f6e5d8", "#f4e8bc", "#dce9e8", "#e8e3d5"];
       return '<article class="device-card ' + (id === state.selectedDeviceId ? "selected" : "") + '" data-device="' + escapeHtml(id) + '" tabindex="0" role="button" aria-pressed="' + (id === state.selectedDeviceId) + '">' +
-        '<div class="device-visual" style="--visual-bg:' + palette[((state.page - 1) * pageSize + index) % palette.length] + '"><span class="device-number">' + String((state.page - 1) * pageSize + index + 1).padStart(2, "0") + "</span>" + deviceIllustration(deviceCategory(device), index) + "</div>" +
+        '<div class="device-visual" style="--visual-bg:' + palette[((state.page - 1) * displayPageSize + index) % palette.length] + '"><span class="device-number">' + String((state.page - 1) * displayPageSize + index + 1).padStart(2, "0") + "</span>" + deviceIllustration(deviceCategory(device), index) + "</div>" +
         '<div class="device-info"><span class="device-kind">' + escapeHtml(deviceCategory(device)) + '</span><div class="device-title-row"><h3 class="device-title">' + escapeHtml(deviceName(device)) + '</h3><span class="device-code">' + escapeHtml(deviceCode(device)) + '</span></div>' +
         '<p class="device-description">' + escapeHtml(deviceDescription(device)) + '</p><div class="device-meta"><span class="usage-count">' + deviceCount(device) + " 次使用</span><span class=\"availability " + statusClass + '">' + escapeHtml(status) + '</span></div><div class="device-card-actions"><button type="button" class="device-history" data-detail="' + escapeHtml(id) + '">设备详情</button><button type="button" class="device-history" data-history="' + escapeHtml(id) + '">查看登记历史</button></div></div></article>';
     }).join("");
@@ -238,9 +242,9 @@
       const device = state.allDevices.find((item) => deviceId(item) === button.dataset.detail);
       if (device) openDeviceDetail(device);
     }));
-    $("#pageLabel").textContent = "第 " + state.page + " / " + Math.max(1,Math.ceil(filtered.length/pageSize)) + " 页";
+    $("#pageLabel").textContent = "第 " + state.page + " / " + Math.max(1,Math.ceil(filtered.length/displayPageSize)) + " 页";
     $("#prevPage").disabled = state.page <= 1;
-    $("#nextPage").disabled = state.page * pageSize >= state.totalDevices;
+    $("#nextPage").disabled = fullCatalog || state.page * displayPageSize >= state.totalDevices;
     populateBookingDevices();
     renderStatsDeviceOptions();
   }
@@ -864,6 +868,7 @@
   // Role switching changes presentation only; authenticated role remains unchanged.
   function navigate(route) {
     if(["adminPanel","adminServices"].includes(route) && state.role!=="admin")return;
+    const routeChanged = state.route !== route;
     state.route = route;
     state.adminView = ["adminPanel","adminServices"].includes(route);
     document.body.dataset.page = route;
@@ -881,6 +886,7 @@
       if (state.allDevices.length && !state.statsSelection.length) state.statsSelection=state.allDevices.map(deviceId);
       renderStatsDeviceOptions(); if (state.allDevices.length) loadStatistics();
     }
+    if (routeChanged && ["home","devices"].includes(route)) { state.page=1; if(state.allDevices.length) renderDevices(); }
     if (location.hash !== "#"+route) history.replaceState(null,"","#"+route);
     window.scrollTo(0,0);
   }
@@ -973,8 +979,8 @@
     $("#userViewButton").addEventListener("click",()=>navigate("home"));
     $("#adminViewButton").addEventListener("click",()=>{
       if(state.role!=="admin" || !state.identity?.id){
-        window.AuthService.signOut();window.CloudWorkflow?.setContext(null);state.identity=null;state.role="user";state.adminView=false;window.AuthService.setMode("login");showLogin();
-        $("#loginError").textContent="请使用管理端账号登录。";$("#loginAccount").focus();return;
+        window.AuthService.signOut();window.CloudWorkflow?.setContext(null);state.identity=null;state.role="user";state.adminView=false;window.AuthService.setMode("login");$("#loginAccount").value="";$("#loginPassword").value="";showLogin("admin");
+        $("#loginError").textContent="请选择管理端账号登录。";$("#loginAccount").focus();return;
       }
       navigate("adminPanel");
     });
