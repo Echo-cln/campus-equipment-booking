@@ -6,7 +6,9 @@ Run with: py dev-server.py
 """
 import json
 import sys
-from local_auth import initialize, verify
+import secrets
+import hmac
+from local_auth import initialize, verify, USERS
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -24,12 +26,44 @@ ALLOWED_ENDPOINTS = {
 }
 
 
+# Explicit, loopback-only course demonstration mode. These temporary passwords
+# are independent of existing local account passwords and vanish at shutdown.
+DEMO_ACCOUNTS = None
+
+def make_demo_accounts():
+    return [{"id": user_id, "account": account, "name": name, "role": role,
+             "password": secrets.token_urlsafe(9)} for user_id, account, name, role in USERS]
+
+def verify_login(account, password):
+    if DEMO_ACCOUNTS is None:
+        return verify(account, password)
+    if not isinstance(account, str) or not isinstance(password, str):
+        return None
+    return next((row["id"] for row in DEMO_ACCOUNTS
+                 if row["account"] == account.strip().lower()
+                 and hmac.compare_digest(row["password"].encode(), password.encode())), None)
+
 class AppHandler(SimpleHTTPRequestHandler):
+    def local_request(self):
+        return (self.client_address[0] == HOST
+                and self.headers.get("Host") in ("127.0.0.1:5500", "localhost:5500")
+                and self.headers.get("Origin") in (None, "http://127.0.0.1:5500", "http://localhost:5500")
+                and self.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site"))
+
+    def send_json(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         if self.path != "/local-auth/login":
             self.send_error(404)
             return
-        if self.headers.get("Origin") not in (None, "http://127.0.0.1:5500", "http://localhost:5500"):
+        if not self.local_request():
             self.send_error(403)
             return
         try:
@@ -37,7 +71,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             if not 0 < size <= 2048:
                 raise ValueError("invalid request size")
             data = json.loads(self.rfile.read(size))
-            user_id = verify(data.get("account"), data.get("password"))
+            user_id = verify_login(data.get("account"), data.get("password"))
         except (ValueError, OSError, AttributeError):
             user_id = None
         body = json.dumps({"id": user_id} if user_id else {"error": "账号或密码错误。"}, ensure_ascii=False).encode("utf-8")
@@ -66,6 +100,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         parsed = urlsplit(self.path)
+        if parsed.path == "/local-auth/demo-accounts":
+            if DEMO_ACCOUNTS is None or not self.local_request():
+                self.send_error(404)
+                return
+            self.send_json({"accounts": DEMO_ACCOUNTS})
+            return
         if parsed.path.startswith("/course-api/"):
             endpoint = parsed.path.removeprefix("/course-api/").strip("/")
             # A bare /course-api/ is a read-only health check.
@@ -115,7 +155,11 @@ class AppHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    initialize(reset="--reset-accounts" in sys.argv)
+    if "--demo-accounts" in sys.argv:
+        DEMO_ACCOUNTS = make_demo_accounts()
+        print("Local course demonstration: temporary passwords are shown on the login page.")
+    else:
+        initialize(reset="--reset-accounts" in sys.argv)
     print(f"Frontend: http://{HOST}:{PORT}")
     print(f"Course service proxy: http://{HOST}:{PORT}/course-api/")
     print("Proxy ready. Health check: http://127.0.0.1:5500/course-api/")
