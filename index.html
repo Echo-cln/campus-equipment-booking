@@ -7,14 +7,14 @@
   <meta name="description" content="物尽其用：校园共享设备预约与使用登记。" />
   <title>物尽其用｜校园共享设备预约与使用登记</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="styles.css?v=20261226l" />
-  <script src="config.js?v=20261226l"></script>
-  <script src="course-api.js?v=20261226l" defer></script>
-  <script src="auth-service.js?v=20261226l" defer></script>
-  <script src="cloud-service.js?v=20261226l" defer></script>
-  <script src="cloud-workflow.js?v=20261226l" defer></script>
-  <script src="app.js?v=20261226l" defer></script>
-  <script src="select-menu.js?v=20261226l" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261226m" />
+  <script src="config.js?v=20261226m"></script>
+  <script src="course-api.js?v=20261226m" defer></script>
+  <script src="auth-service.js?v=20261226m" defer></script>
+  <script src="cloud-service.js?v=20261226m" defer></script>
+  <script src="cloud-workflow.js?v=20261226m" defer></script>
+  <script src="app.js?v=20261226m" defer></script>
+  <script src="select-menu.js?v=20261226m" defer></script>
 </head>
 <body>
   <section class="login-screen" id="loginScreen">
@@ -230,9 +230,10 @@
         </div>
         <section class="service-card coordination-board" aria-labelledby="coordinationBoardTitle"><div class="service-card-heading"><div><h3 id="coordinationBoardTitle">预约协调</h3></div></div><div id="openCoordinationList" class="coordination-board-list"><p class="workflow-empty">暂无开放协调的预约。</p></div></section>
         <section class="service-card admin-service" id="adminService" hidden aria-label="管理员设备服务工作台">
-          <div class="service-card-heading"><div><h3>设备服务工作台</h3><p></p></div><span class="local-badge">管理员权限</span></div>
+          <div class="service-card-heading"><div><h3>设备管理</h3><p></p></div><span class="local-badge">管理员权限</span></div>
+          <section class="equipment-overview"><h4>设备状态与记录</h4><div id="adminEquipmentList" class="equipment-management-list"></div></section>
           <div class="admin-service-grid">
-            <section><h4>设备档案</h4><form id="equipmentEditForm" class="workflow-form compact-form"><label for="equipmentEditDevice">设备</label><select id="equipmentEditDevice" required><option value="">选择设备</option></select><label for="equipmentCategory">类别</label><input id="equipmentCategory" maxlength="60" placeholder="如：影像设备"><label for="equipmentLocation">存放位置</label><input id="equipmentLocation" maxlength="120" placeholder="楼宇、房间或柜号"><label for="equipmentModel">品牌与型号</label><input id="equipmentModel" maxlength="120"><label for="equipmentHours">开放时段</label><input id="equipmentHours" required maxlength="80" placeholder="工作日 09:00—18:00"><label for="equipmentDuration">单次最长借用（分钟）</label><input id="equipmentDuration" required type="number" min="1" max="1440"><label for="equipmentStatusNote">状态备注</label><input id="equipmentStatusNote" maxlength="160" placeholder="可留空"><label for="equipmentDescription">设备说明</label><textarea id="equipmentDescription" rows="3" maxlength="500"></textarea><button class="secondary-button" type="submit">保存档案</button></form></section>
+            <section><h4>设备档案</h4><form id="equipmentEditForm" class="workflow-form compact-form"><label for="equipmentEditDevice">设备</label><select id="equipmentEditDevice" required><option value="">选择设备</option></select><label for="equipmentCategory">类别</label><input id="equipmentCategory" maxlength="60" placeholder="如：影像设备"><label for="equipmentLocation">存放位置</label><input id="equipmentLocation" maxlength="120" placeholder="楼宇、房间或柜号"><label for="equipmentModel">品牌与型号</label><input id="equipmentModel" maxlength="120"><label for="equipmentStatus">设备状态</label><select id="equipmentStatus"><option value="available">开放预约</option><option value="maintenance">维护中</option><option value="disabled">暂停使用</option><option value="unknown">待确认</option></select><label for="equipmentDays">开放日期</label><select id="equipmentDays"><option>工作日</option><option>每天</option><option>周末</option></select><div class="equipment-time-fields"><div><label for="equipmentStart">开放时间</label><input id="equipmentStart" type="time" required></div><div><label for="equipmentEnd">关闭时间</label><input id="equipmentEnd" type="time" required></div></div><label for="equipmentDuration">单次最长借用（分钟）</label><select id="equipmentDuration" required><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="90">90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option><option value="240">240 分钟</option><option value="480">480 分钟</option></select><label for="equipmentStatusNote">状态备注</label><input id="equipmentStatusNote" maxlength="160" placeholder="可留空"><label for="equipmentDescription">设备说明</label><textarea id="equipmentDescription" rows="3" maxlength="500"></textarea><button class="secondary-button" type="submit">保存档案</button></form></section>
             <section><h4>待处理的问题记录</h4><div id="adminIssueList" class="workflow-list"><p class="workflow-empty">暂无问题记录。</p></div></section>
             <section><h4>维护安排</h4><form id="maintenanceForm" class="workflow-form compact-form"><label for="maintenanceDevice">设备</label><select id="maintenanceDevice" required><option value="">选择设备</option></select><label for="maintenanceDate">维护日期</label><input id="maintenanceDate" type="date" required><label for="maintenanceNote">维护内容</label><input id="maintenanceNote" maxlength="120" required placeholder="例：更换电池并进行安全检查"><button class="secondary-button" type="submit">发布维护安排</button></form><div id="maintenanceList" class="compact-record-list"></div></section>
             <section><h4>发布项目公告</h4><form id="noticeForm" class="workflow-form compact-form"><label for="noticeCategory">公告类型</label><select id="noticeCategory"><option>设备维护</option><option>设备故障</option><option>使用提醒</option><option>项目更新</option></select><label for="noticeTitle">标题</label><input id="noticeTitle" maxlength="60" required placeholder="写清楚对使用者的影响"><label for="noticeBody">公告内容</label><textarea id="noticeBody" rows="3" maxlength="240" required placeholder="说明涉及设备、时间和处理进度"></textarea><button class="secondary-button" type="submit">发布公告</button></form><div id="adminNoticeList" class="compact-record-list"></div></section>
