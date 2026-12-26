@@ -718,7 +718,7 @@
       const errorMessage = error.payload && (error.payload.message || error.payload.error)
         ? error.payload.message || error.payload.error
         : error.message;
-      renderBookingAlternatives(requestedDeviceId, requestedDates, "", "", errorMessage + " 请调整日期后重试。");
+      renderBookingAlternatives(requestedDeviceId, requestedDates, "", "", errorMessage);
       $("#bookingMessage").classList.remove("success");
       updateConnection(null);
     } finally {
