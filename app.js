@@ -485,7 +485,7 @@
       }
       const contact = mode === "idle" && !condition.unavailable && useDate >= dateKey(new Date())
         ? '<button type="button" class="table-contact" data-row-book="'+escapeHtml(row.id)+'">预约</button>' : '—';
-      return group + '<tr><td>'+escapeHtml(useDate)+'</td><td>'+escapeHtml(row.device)+'</td><td>'+escapeHtml(row.id)+'</td><td>'+escapeHtml(displayField(row.registration))+'</td><td><span class="table-status '+statusClass+'">'+escapeHtml(status)+'</span></td><td>'+contact+'</td></tr>';
+      return group + '<tr><td class="usage-device-cell"><strong>'+escapeHtml(useDate)+'</strong><span class="usage-device-name">'+escapeHtml(row.device)+' · '+escapeHtml(row.id)+'</span></td><td>'+escapeHtml(displayField(row.time, "按自然日登记"))+'</td><td>'+escapeHtml(displayField(row.duration, "接口未提供"))+'</td><td>'+escapeHtml(displayField(row.user, "接口未提供"))+'</td><td><span class="table-status '+statusClass+'">'+escapeHtml(status)+'</span></td><td>'+contact+'</td></tr>';
     }).join("");
     $$("[data-row-book]").forEach((button) => button.addEventListener("click", () => { state.selectedDeviceId=button.dataset.rowBook; openBooking(); }));
   }
