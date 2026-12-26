@@ -13,7 +13,7 @@ const css = read("styles.css");
 for (const endpoint of ["getDevices", "getRecordByNo", "getRecordByDate", "getDeviceNo", "regDevice"]) {
   assert(api.includes('"' + endpoint + '"'), "course API adapter includes " + endpoint);
 }
-assert(html.includes('src="course-api.js"'), "course API adapter is loaded");
+assert(html.includes('src="course-api.js?v='), "course API adapter is loaded");
 assert(html.includes('id="guestEntry"'), "course-only guest entry exists");
 assert(html.includes("按日期登记"), "booking UI explains date-only service contract");
 assert(!html.includes('id="bookingStartTime"') && !html.includes('id="bookingEndTime"'), "unsupported time fields are not shown");
@@ -45,3 +45,4 @@ assert(app.includes('role="alert"'), "calendar request errors are announced acce
 assert(css.includes("grid-template-columns:repeat(7,minmax(0,1fr))"), "calendar weekdays are constrained to seven responsive columns");
 assert(css.includes(".calendar-grid{display:block;width:100%;overflow:hidden}"), "calendar grid cannot force horizontal overflow");
 console.log("Calendar initialization and responsive layout regression checks passed.");
+
