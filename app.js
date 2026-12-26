@@ -991,6 +991,7 @@
     const link=document.createElement("a");link.href=url;link.download="设备使用统计-"+dateKey(new Date())+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   function bindEvents() {
+    document.addEventListener("device:history",e=>{const d=state.allDevices.find(x=>deviceId(x)===e.detail);if(d){navigate("home");loadHistory(d);}});
     document.addEventListener("workflow:update", () => loadDevices());
     document.addEventListener("auth:session", (event) => enterAuthenticatedSession(event.detail));
     $("#logoutButton").addEventListener("click", logoutDemo);
