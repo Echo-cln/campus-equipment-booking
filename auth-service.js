@@ -26,6 +26,37 @@
     if(!identity)throw new Error("账号资料不存在。");
     localStorage.setItem(sessionKey,identity.id);return identity;
   }
+  let quickRequest=0;
+  async function showQuickAccounts(preferredRole=""){
+    const request=++quickRequest;
+    const section=$("#quickAccounts"),list=$("#quickAccountList");
+    if(!section||!list)return;
+    section.hidden=true;list.replaceChildren();
+    try{
+      const response=await fetch("/local-auth/demo-accounts",{cache:"no-store",credentials:"same-origin"});
+      if(!response.ok)return;
+      const result=await response.json();
+      if(request!==quickRequest||$("#loginScreen").hidden)return;
+      const rows=Array.isArray(result.accounts)?result.accounts:[];
+      if(!rows.length)return;
+      const fill=row=>{$("#loginAccount").value=row.account;$("#loginPassword").value=row.password;};
+      for(const row of rows){
+        const card=document.createElement("article");
+        card.className="quick-account"+(row.role===preferredRole?" is-preferred":"");
+        const details=document.createElement("div");
+        const name=document.createElement("strong");name.textContent=row.name+(row.role==="admin"?" · 管理端":" · 用户端");
+        const account=document.createElement("small");account.textContent="账号 "+row.account;
+        const password=document.createElement("code");password.textContent="密码 "+row.password;
+        details.append(name,account,password);
+        const button=document.createElement("button");button.type="button";button.className="secondary-button";button.textContent="直接登录";
+        button.addEventListener("click",()=>{fill(row);$("#loginForm").requestSubmit();});
+        card.append(details,button);list.append(card);
+      }
+      section.hidden=false;
+      const preferred=rows.find(row=>row.role===preferredRole);
+      if(preferred&&!$("#loginAccount").value)fill(preferred);
+    }catch{/* Normal server mode has no public test credentials. */}
+  }
   function signOut(){identity=null;localStorage.removeItem(sessionKey);}
   function setMode(next){
     mode=next==="signup"?"signup":"login";
@@ -128,7 +159,7 @@
     if(!rows.length){thread.textContent="还没有消息，可以发送第一条。";return;}
     for(const r of rows.reverse()){const p=document.createElement("p");p.className="chat-message"+(r.sender_id===identity?.id?" mine":"");p.textContent=r.body;thread.append(p);}thread.scrollTop=thread.scrollHeight;
   }
-  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,recordBooking,
+  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,recordBooking,showQuickAccounts,
     accountName(id){return allAccounts(read()).find(a=>a.id===id)?.displayName||"校园用户";},
     get hasSession(){return Boolean(init());},
     async startChat(reservationId){window.currentConversationId=reservationId;await renderMessages(reservationId);return {id:reservationId};},refreshChat:renderMessages});
