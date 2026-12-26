@@ -101,13 +101,18 @@
       } catch(error) {
         const saved=getStored(key);
         if(Array.isArray(saved)) { staleMode=true; return saved; }
+        // A previously cached complete history also covers narrower date ranges.
+        const full=getStored("records:"+no+":2000-01-01:2100-12-31");
+        if(Array.isArray(full)&&start>="2000-01-01"&&end<="2100-12-31"){
+          staleMode=true;return full.filter(r=>dateKey(r.UseDate)>=start&&dateKey(r.UseDate)<=end);
+        }
         throw error;
       }
     },
-    async getCalendar({year,month,deviceId}) {
-      const start=year+"-"+String(month).padStart(2,"0")+"-01";
+    async getCalendar({year,month,deviceId,rangeStart,rangeEnd}) {
+      const start=rangeStart||year+"-"+String(month).padStart(2,"0")+"-01";
       const last=new Date(Number(year),Number(month),0);
-      const end=year+"-"+String(month).padStart(2,"0")+"-"+String(last.getDate()).padStart(2,"0");
+      const end=rangeEnd||year+"-"+String(month).padStart(2,"0")+"-"+String(last.getDate()).padStart(2,"0");
       const rows=await this.getRecordsByNo(deviceId,start,end);
       return {data:rows.map(r=>({ ...r, date:dateKey(r.UseDate), booked:true, mine:false })),stale:staleMode};
     },
@@ -152,13 +157,14 @@
       const day = dateKey(new Date());
       if (ordered.some(d => !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < day || new Date(d+"T00:00:00").toString() === "Invalid Date" || dateKey(new Date(d+"T00:00:00")) !== d)) throw new Error("预约日期已过期或无效。");
       const result=await request("regDevice",{No:deviceId,UseDates:ordered.join(",")});
-      if (result === false || result === "false") throw new Error("课程模拟服务端未能完成登记，请检查设备编号和日期。");
+      if (!Array.isArray(result) && result !== true && result !== "true") throw new Error("登记结果无法确认，请先查看登记记录，避免重复提交。");
       if (Array.isArray(result)&&result.length) {
         const conflicts=result.map(dateKey).filter(Boolean);
         if(conflicts.length) { const error = new Error("以下日期已被占用："+conflicts.join("、")+"。请移除冲突日期后重新提交。"); error.conflicts=conflicts; throw error; }
         throw new Error("登记结果无法确认，请先查看登记记录。");
       }
-      cache.clear(); clearStored(); staleMode=false;
+      // Retain previously verified snapshots for offline viewing; subsequent reads revalidate.
+      cache.clear(); staleMode=false;
       return {data:{items:[],message:"课程模拟服务端已处理登记请求。"},stale:false};
     },
     clearCache(){cache.clear();}
