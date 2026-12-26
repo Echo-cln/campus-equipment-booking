@@ -15,6 +15,10 @@ past = (today - timedelta(days=1)).isoformat()
 devices = [{"No": f"D-{i:02}", "Name": f"共享设备 {i}", "UseCount": i} for i in range(1, 9)]
 registered = [{"No": "D-01", "UseDate": today.isoformat(), "RegTime": today.isoformat()+"T09:00:00"}]
 writes = []
+user = {"id":"u1","email":"student1","displayName":"林知远","role":"user"}
+admin = {"id":"a1","email":"admin","displayName":"设备管理员","role":"admin"}
+session = None
+metadata=[]
 offline = False
 conflict = False
 
@@ -51,10 +55,44 @@ try:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/course-api/**",fixture)
         page.route("https://**/*",lambda route: route.abort())
-        # Login response is a fixture; the local authentication endpoint has separate tests.
-        page.route("**/local-auth/demo-accounts",lambda route: route.fulfill(content_type="application/json",body=json.dumps({"accounts":[{"account":"admin","name":"设备管理员","role":"admin","password":"fixture-only"}]})))
-        page.route("**/local-auth/login",lambda route: route.fulfill(content_type="application/json",body=json.dumps({"id":"a1"})))
+        # HTTP integration test covers the real backend; here isolate layout and interactions.
+        def local(route):
+            global session
+            path=urlparse(route.request.url).path
+            body=route.request.post_data_json if route.request.method=="POST" else {}
+            status=200
+            if path.endswith("/me"):
+                data={"user":session};status=200 if session else 401
+            elif path.endswith("/demo-accounts"):
+                data={"accounts":[{"account":"admin","name":"设备管理员","role":"admin","password":"fixture-only"}]}
+            elif path.endswith("/login"):
+                session=admin if body["account"]=="admin" else user;data={"id":session["id"],"user":session}
+            elif path.endswith("/logout"):
+                session=None;data={}
+            elif path.endswith("/local-domain"):
+                data=metadata if body["table"]=="booking_metadata" else []
+            elif path.endswith("/local-booking"):
+                if conflict:
+                    data={"error":"日期已被占用","conflicts":[future]};status=409
+                else:
+                    writes.append(body)
+                    for day in body["dates"]:
+                        reg=today.isoformat()+"T10:00:00"
+                        registered.append({"No":body["deviceId"],"UseDate":day,"RegTime":reg})
+                        metadata.append({"device_no":body["deviceId"],"date":day,"registration_raw":reg,"start_time":body["startTime"],"end_time":body["endTime"],"duration_minutes":60,"owner_name":session["displayName"]})
+                    data={"items":[]}
+            else:raise AssertionError(path)
+            route.fulfill(status=status,content_type="application/json",body=json.dumps(data))
+        for pattern in ("**/local-auth/**","**/local-domain","**/local-booking"):page.route(pattern,local)
         page.goto("http://127.0.0.1:5500")
+        expect(page.locator("#loginScreen")).to_be_visible()
+        expect(page.locator("#guestEntry")).to_have_count(0)
+        page.locator('[data-auth-action="signup"]').click()
+        expect(page.locator("#authDisplayName")).to_be_visible()
+        page.locator('[data-auth-action="login"]').click()
+        page.locator("#loginAccount").fill("student1")
+        page.locator("#loginPassword").fill("fixture-only")
+        page.locator("#authSubmit").click()
         expect(page.locator("#deviceCount")).to_have_text("8 件设备")
         expect(page.locator("#usageRows")).to_contain_text("D-01")
         expect(page.locator("#loginScreen")).to_be_hidden()
@@ -107,6 +145,8 @@ try:
         # Use date picker validation even if a past date is injected directly.
         page.locator("#reserveButton").click()
         expect(page.locator("#submitBooking")).to_be_enabled()
+        expect(page.locator("#bookingRegistrant")).to_have_text("设备管理员")
+        expect(page.locator("#bookingDuration")).to_have_text("60 分钟")
         expect(page.locator("#bookingDatePicker")).to_have_attribute("min",today.isoformat())
         page.locator("#bookingDatePicker").fill(past)
         page.locator("#addBookingDate").click()
@@ -135,14 +175,16 @@ try:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),"mobile overflow"
         # Load a verified cache, then simulate loss of service.
         page.locator("#logoutButton").click()
-        page.locator("#guestEntry").click()
+        page.locator("#loginAccount").fill("student1")
+        page.locator("#loginPassword").fill("fixture-only")
+        page.locator("#authSubmit").click()
         expect(page.locator("#deviceCount")).to_have_text("8 件设备")
         offline=True
         page.reload()
         expect(page.locator("#serverStatus")).to_contain_text("离线",timeout=10000)
         expect(page.locator("#reserveButton")).to_be_disabled()
         assert not errors, errors
-        print("PASS: guest, catalog/search, roles, cross-page selection, expired/duplicate dates, conflict, successful booking receipt, announcements, mobile width, offline read-only")
+        print("PASS: mandatory login, signup entry, catalog/search, roles, cross-page selection, expired/duplicate dates, conflict, successful booking receipt, announcements, mobile width, offline read-only")
         browser.close()
 finally:
     server.terminate()
