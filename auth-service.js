@@ -17,14 +17,15 @@
   function write(db){localStorage.setItem(key,JSON.stringify(db));}
   function publicUser(a){if(!a)return null;const {password,...user}=a;return user;}
   function allAccounts(db){return [...accounts,...db.accounts];}
-  function init(){try{identity=publicUser(allAccounts(read()).find(a=>a.id===localStorage.getItem(sessionKey)));}catch{}return identity;}
-  async function signIn(account,password){
-    const response=await fetch("/local-auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({account,password}),cache:"no-store"});
-    const result=await response.json();
-    if(!response.ok)throw new Error(result.error||"账号或密码错误。");
-    identity=publicUser(allAccounts(read()).find(a=>a.id===result.id));
-    if(!identity)throw new Error("账号资料不存在。");
-    localStorage.setItem(sessionKey,identity.id);return identity;
+  async function init(){try{const r=await fetch("/local-auth/me",{cache:"no-store"});identity=r.ok?(await r.json()).user:null;}catch{identity=null;}return identity;}
+  async function authRequest(path,body){
+    const response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
+    const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error||"操作失败。"),{conflicts:result.conflicts||[]});
+    return result;
+  }
+  async function signIn(account,password,name){
+    const result=await authRequest(name?"/local-auth/signup":"/local-auth/login",{account,password,name});
+    identity=result.user;const db=read();if(!allAccounts(db).some(a=>a.id===identity.id)){db.accounts.push(identity);write(db);}return identity;
   }
   let quickRequest=0;
   async function showQuickAccounts(preferredRole=""){
@@ -36,7 +37,7 @@
       const response=await fetch("/local-auth/demo-accounts",{cache:"no-store",credentials:"same-origin"});
       if(!response.ok)return;
       const result=await response.json();
-      if(request!==quickRequest||$("#loginScreen").hidden)return;
+      if(request!==quickRequest||$("#loginScreen").hidden||mode==="signup")return;
       const rows=Array.isArray(result.accounts)?result.accounts:[];
       if(!rows.length)return;
       const fill=row=>{$("#loginAccount").value=row.account;$("#loginPassword").value=row.password;};
@@ -57,7 +58,7 @@
       if(preferred&&!$("#loginAccount").value)fill(preferred);
     }catch{/* Normal server mode has no public test credentials. */}
   }
-  function signOut(){identity=null;localStorage.removeItem(sessionKey);}
+  async function signOut(){await authRequest("/local-auth/logout",{});identity=null;localStorage.removeItem(sessionKey);}
   function setMode(next){
     mode=next==="signup"?"signup":"login";
     const signup=mode==="signup";
@@ -65,7 +66,8 @@
     $("#authDisplayName").required=signup;$("#authRepeatPassword").required=signup;
     $("#authSubmit").textContent=signup?"创建账号":"登录";
     $("#loginTitle").textContent=signup?"创建账号":"账号登录";
-    $("#authIntro").textContent=signup?"填写账号和密码，资料保存在当前浏览器。":"输入账号和密码，进入设备预约平台。";
+    $("#authIntro").textContent=signup?"填写账号和密码，创建后即可登录使用。":"输入账号和密码，进入设备预约平台。";
+    $("#quickAccounts").hidden=signup; if(!signup)showQuickAccounts();
     $("#authLinks").hidden=signup;$("#authSecondaryLinks").hidden=!signup;
     $("#loginError").textContent="";
   }
@@ -91,20 +93,16 @@
     }
     db.seeded=true;write(db);
   }
-  function recordBooking(no,dates){
-    if(!identity)return;
-    const db=read();
-    for(const day of dates){
-      const start=new Date(day+"T09:00:00"),end=new Date(day+"T17:00:00");
-      db.reservations.unshift({id:crypto.randomUUID(),owner_id:identity.id,device_no:no,starts_at:start.toISOString(),ends_at:end.toISOString(),purpose:"按日使用登记",source:"course",status:"confirmed",allow_coordination:false,created_at:new Date().toISOString()});
-    }
-    write(db);
-  }
   const id=()=>crypto.randomUUID();
   async function rest(path,options={}){
     if(!identity)throw new Error("请先登录账号。");
     const db=read(),method=options.method||"GET",body=options.body||{},q=options.query||{};
     const admin=identity.role==="admin";
+    if(["equipment","maintenance_windows","booking_metadata"].includes(path))return authRequest("/local-domain",{table:path,method,body,query:q});
+    if(path==="reservations"&&method==="GET"){
+      const records=await authRequest("/local-domain",{table:path,method,body,query:q});
+      db.reservations=[...records,...db.reservations.filter(r=>r.source!=="course")];
+    }
     if(path==="rpc/reservation_slots")return db.reservations.filter(r=>["confirmed","pending"].includes(r.status)&&(!body.p_from||r.ends_at>=body.p_from)&&(!body.p_to||r.starts_at<=body.p_to)).map(r=>({...r,reservation_id:r.id,is_mine:r.owner_id===identity.id,owner_name:allAccounts(db).find(a=>a.id===r.owner_id)?.displayName}));
     if(path==="rpc/start_reservation_conversation")return {id:body.target_reservation,conversation_id:body.target_reservation};
     if(!["reservations","issues","waitlist","maintenance_windows","announcements","equipment","messages"].includes(path))throw new Error("不支持的记录类型。");
@@ -144,8 +142,9 @@
     try{
       const account=$("#loginAccount").value.trim().toLowerCase(),password=$("#loginPassword").value;
       if(!account||password.length<8)throw new Error("请输入账号和至少 8 位密码。");
-      if(mode==="signup")throw new Error("请使用预设账号登录。");
-      dispatch(await signIn(account,password));$("#loginPassword").value="";$("#loginError").textContent="";
+      const name=mode==="signup"?$("#authDisplayName").value.trim():undefined;
+      if(mode==="signup"&&(!name||password!==$("#authRepeatPassword").value))throw new Error("请填写姓名并确认两次密码一致。");
+      dispatch(await signIn(account,password,name));$("#loginPassword").value="";$("#loginError").textContent="";
     }catch(error){$("#loginError").textContent=error.message;}
   }
   document.addEventListener("DOMContentLoaded",()=>{
@@ -159,8 +158,8 @@
     if(!rows.length){thread.textContent="还没有消息，可以发送第一条。";return;}
     for(const r of rows.reverse()){const p=document.createElement("p");p.className="chat-message"+(r.sender_id===identity?.id?" mine":"");p.textContent=r.body;thread.append(p);}thread.scrollTop=thread.scrollHeight;
   }
-  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,recordBooking,showQuickAccounts,
+  window.AuthService=Object.freeze({configured:true,init,getIdentity:async()=>init(),signOut,rest,setMode,seed,showQuickAccounts,authRequest,
     accountName(id){return allAccounts(read()).find(a=>a.id===id)?.displayName||"校园用户";},
-    get hasSession(){return Boolean(init());},
+    get hasSession(){return Boolean(identity);},
     async startChat(reservationId){window.currentConversationId=reservationId;await renderMessages(reservationId);return {id:reservationId};},refreshChat:renderMessages});
 })();
