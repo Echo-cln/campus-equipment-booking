@@ -12,16 +12,24 @@
   async function enrichWithLocalMetadata(rows) {
     if (!window.AuthService?.configured || !window.AuthService.hasSession) return rows;
     try {
-      const metadata=await window.AuthService.rest("equipment",{query:{select:"device_no,category,location,model,open_hours,max_duration_minutes,status,status_note,description"}});
+      const [metadata,maintenance]=await Promise.all([window.AuthService.rest("equipment",{query:{select:"*"}}),window.AuthService.rest("maintenance_windows")]);
       const byNo=new Map((metadata||[]).map(item=>[String(item.device_no),item]));
       return rows.map(row=>{
-        const extra=byNo.get(String(row.No));
-        if(!extra)return row;
-        return deviceMap({...row,category:extra.category||row.category,location:extra.location||"",
-          model:extra.model||"",availableTime:extra.open_hours||"",maxDurationMinutes:extra.max_duration_minutes||"",
-          status:extra.status||"unknown",condition:extra.status_note||"",description:extra.description||""});
+        const extra=byNo.get(String(row.No))||{status:"available",open_hours:"工作日 09:00—18:00",max_duration_minutes:120};
+        return deviceMap({...row,maintenanceDates:maintenance.filter(m=>m.device_no===String(row.No)).map(m=>m.date),category:extra.category||(/打印/.test(row.Name)?"打印设备":/工作站|计算/.test(row.Name)?"计算设备":row.category),location:extra.location||"未登记",
+          model:extra.model||"未登记",availableTime:extra.open_hours||"",maxDurationMinutes:extra.max_duration_minutes||"",
+          status:extra.status||"unknown",condition:extra.status_note||"",statusNote:extra.status_note||"",description:extra.description||"共享设备，使用前请检查设备状态。"});
       });
     } catch(error) { console.warn("Optional equipment metadata unavailable:",error.message); return rows; }
+  }
+  async function enrichRecords(result){
+    if(!window.AuthService?.hasSession)return result;
+    const metadata=await window.AuthService.rest("booking_metadata");
+    const rows=result.data.items;
+    result.data.items=rows.map(r=>{
+      const m=metadata.find(x=>x.device_no===String(r.No)&&x.date===String(r.UseDate)&&x.registration_raw===String(r.RegTime??""));
+      return m?{...r,timeRange:m.start_time+"—"+m.end_time,duration:m.duration_minutes+" 分钟",userName:m.owner_name}:r;
+    });return result;
   }
   const service={
     get online() { return reachable; },
@@ -41,8 +49,8 @@
     },
     async getDeviceNos(){return window.CourseApi.getDeviceNos();},
     async getCalendar(args){const r=await window.CourseApi.getCalendar(args);reachable=!r.stale;return r;},
-    async getDailyUsage(args){const r=await window.CourseApi.getDailyUsage(args);reachable=!r.stale;return r;},
-    async getDeviceHistory(id,options){const r=await window.CourseApi.getDeviceHistory(id,options);reachable=!r.stale;return r;},
+    async getDailyUsage(args){const r=await window.CourseApi.getDailyUsage(args);reachable=!r.stale;return enrichRecords(r);},
+    async getDeviceHistory(id,options){const r=await window.CourseApi.getDeviceHistory(id,options);reachable=!r.stale;return enrichRecords(r);},
     async getStatistics({deviceIds}){
       const result=await window.CourseApi.getDevices();reachable=!result.stale;
       return{data:result.data.items.filter(r=>deviceIds.includes(String(r.No))).map(r=>({No:r.No,Name:r.Name,UseCount:Number(r.UseCount)||0})),stale:result.stale};
@@ -54,8 +62,8 @@
       reachable=!stale;
       return{data:{items:rows},stale:stale||window.CourseApi.stale};
     },
-    async createReservation({deviceId,dates}){
-      const result=await window.CourseApi.registerDevice({deviceId,dates});reachable=true;return result;
+    async createReservation({deviceId,dates,startTime,endTime}){
+      const data=await window.AuthService.authRequest("/local-booking",{deviceId,dates,startTime,endTime});reachable=true;return {data,stale:false};
     },
     formatDate(value){return String(value||"").slice(0,10);},
     formatDateTime(value){const date=window.CourseApi.parseDotNetDate(value);return date?date.toLocaleString("zh-CN",{hour12:false}):"—";},
