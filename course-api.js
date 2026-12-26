@@ -141,7 +141,7 @@
       const booked=new Set(records.map(r=>String(r.No)));
       let items=status==="idle"
         ? devices.filter(d=>!booked.has(String(d.No))).map(d=>({...d,UseDate:date,isNoRegistration:true,statusText:"暂无登记"}))
-        : records.map(r=>({...r,...(byNo.get(String(r.No))||{}),UseDate:dateKey(r.UseDate)||date,RegTime:r.RegTime,registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",registrationTime:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"按自然日登记",purpose:"—",statusText:"已登记",reservationStatus:"confirmed",startTime:"按自然日登记",endTime:"",duration:"接口未提供",userName:"接口未提供"}));
+        : records.map(r=>({...r,...(byNo.get(String(r.No))||{}),UseDate:dateKey(r.UseDate)||date,RegTime:r.RegTime,registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",registrationTime:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"按自然日登记",purpose:"—",statusText:"已登记",reservationStatus:"confirmed",startTime:"按自然日登记",endTime:"",duration:"未记录",userName:"历史登记未记录"}));
       const offset=(Math.max(1,Number(page)||1)-1)*Number(pageSize||5);
       return {data:{items:items.slice(offset,offset+pageSize),total:items.length},stale:staleMode};
     },
@@ -149,7 +149,7 @@
       const rows=await this.getRecordsByNo(id,"2000-01-01","2100-12-31");
       const historyStale=staleMode;
       const devices=await allDevices(); staleMode=staleMode||historyStale; const device=devices.find(d=>String(d.No)===String(id))||{};
-      const mapped=rows.map(r=>({...r,...device,UseDate:dateKey(r.UseDate),registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"按自然日登记",purpose:"—",startTime:"按自然日登记",endTime:"",duration:"接口未提供",statusText:"已登记",userName:"接口未提供"})).sort((a,b)=>(parseDotNetDate(b.RegTime)?.getTime()||0)-(parseDotNetDate(a.RegTime)?.getTime()||0) || String(b.UseDate).localeCompare(String(a.UseDate)));
+      const mapped=rows.map(r=>({...r,...device,UseDate:dateKey(r.UseDate),registration:parseDotNetDate(r.RegTime)?.toLocaleString("zh-CN")||"—",timeRange:"按自然日登记",purpose:"—",startTime:"按自然日登记",endTime:"",duration:"未记录",statusText:"已登记",userName:"历史登记未记录"})).sort((a,b)=>(parseDotNetDate(b.RegTime)?.getTime()||0)-(parseDotNetDate(a.RegTime)?.getTime()||0) || String(b.UseDate).localeCompare(String(a.UseDate)));
       const offset=(page-1)*pageSize;
       return {data:{items:mapped.slice(offset,offset+pageSize),total:mapped.length},stale:staleMode};
     },
