@@ -31,7 +31,7 @@ console.log("Course API contract checks passed: endpoints, guest entry, date-onl
 assert(cloud.includes("get online() { return reachable; }"), "service online state reflects successful requests");
 assert(!api.includes('available:true,status:"available"'), "course API does not invent an equipment availability state");
 assert(!app.includes('$("#bookingStartTime")') && !app.includes('$("#bookingEndTime")'), "date-only booking has no dead time-slot handlers");
-assert(app.includes("state.currentYear < calendarMinYear") && app.includes("state.currentYear > calendarMaxYear"), "calendar navigation respects configured year bounds");
+assert(app.includes("day.getFullYear()<calendarMinYear") && app.includes("day.getFullYear()>calendarMaxYear"), "calendar navigation respects configured year bounds");
 console.log("Service-state and date-only workflow regression checks passed.");
 
 assert(app.includes('["status", "Status"]'), "admin equipment status is interpreted by booking guards");
@@ -46,3 +46,8 @@ assert(css.includes("grid-template-columns:repeat(7,minmax(0,1fr))"), "calendar 
 assert(css.includes(".calendar-grid{display:block;width:100%;overflow:hidden}"), "calendar grid cannot force horizontal overflow");
 console.log("Calendar initialization and responsive layout regression checks passed.");
 
+
+assert(!/supabase/i.test(config), "configuration is offline/local only");
+assert(!/https?:\/\//.test(read("auth-service.js")), "account login uses same-origin local service");
+assert(!/fetch\(/.test(read("cloud-workflow.js")), "workflow has no direct network dependency");
+console.log("Local service dependency checks passed.");
