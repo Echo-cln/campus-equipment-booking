@@ -1,5 +1,5 @@
-/* Real shared workflow records. No reservations, conversations or reports are
-   written to browser storage; all access is checked by Supabase RLS. */
+/* Offline course account workflows. AuthService uses same-origin local login and
+   browser-local account records. Device registrations remain on the teacher WCF service. */
 (function(){
   "use strict";
   const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -48,14 +48,14 @@
       $("#reservationCount").textContent=data.length+" 条";
       const adminRecords=$("#adminAccountRecords");
       if(adminRecords&&identity.role==="admin"){
-        adminRecords.innerHTML=data.map(r=>'<article class="compact-record"><div><strong>'+esc(window.AuthService.accountName(r.owner_id))+' · '+esc(devices.find(d=>String(d.No)===String(r.device_no))?.Name||r.device_no)+'</strong><span>'+esc(labels[r.status]||r.status)+'</span></div><p>'+esc(dateTime(r.starts_at))+' — '+esc(dateTime(r.ends_at))+'</p><small>'+esc(r.device_no)+' · '+esc(r.purpose)+'</small></article>').join("")||'<p class="workflow-empty">暂无账号使用记录。</p>';
+        adminRecords.innerHTML=data.map(r=>'<article class="compact-record"><div><strong>'+esc(window.AuthService.accountName(r.owner_id))+' · '+esc(devices.find(d=>String(d.No)===String(r.device_no))?.Name||r.device_no)+'</strong><span>'+esc(labels[r.status]||r.status)+'</span></div><p>'+esc(r.source==="course"?new Date(r.starts_at).toLocaleDateString("zh-CN"):dateTime(r.starts_at))+ (r.source==="course"?" · 全天登记":' — '+esc(dateTime(r.ends_at)))+'</p><small>'+esc(r.device_no)+' · '+esc(r.purpose)+'</small></article>').join("")||'<p class="workflow-empty">暂无账号使用记录。</p>';
       }
       node.innerHTML=data.length?data.map(r=>{
         const d=devices.find(x=>x.No===r.device_no); const own=r.owner_id===identity.id;
         const device=d?d.Name:r.device_no;
         const coordination=own&&["pending","confirmed"].includes(r.status)?'<button type="button" class="text-button" data-coordination="'+esc(r.id)+'" data-allow="'+String(!r.allow_coordination)+'">'+(r.allow_coordination?"关闭协调":"开放协调")+'</button>':"";
-        const buttons=(identity.role==="admin"&&r.status==="pending"?'<button type="button" class="text-button" data-reservation-state="confirmed" data-reservation="'+r.id+'">确认预约</button>':'')+(own&&["pending","confirmed"].includes(r.status)?'<button type="button" class="text-button" data-reservation-state="cancelled" data-reservation="'+r.id+'">取消预约</button>':'');
-        return '<article class="workflow-reservation"><div class="workflow-reservation-top"><span class="workflow-status">'+esc(labels[r.status]||r.status)+'</span><time>'+esc(dateTime(r.created_at))+'</time></div><div class="workflow-reservation-main"><h4>'+esc(device)+'</h4><span>'+esc(r.device_no)+'</span></div><div class="workflow-reservation-meta"><span>'+esc(dateTime(r.starts_at))+' — '+esc(dateTime(r.ends_at))+'</span><strong>'+esc(own?"我的预约":window.AuthService.accountName(r.owner_id))+'</strong></div><p class="reservation-purpose">用途：'+esc(r.purpose)+'</p><div class="reservation-actions">'+buttons+coordination+'</div></article>';
+        const buttons=(identity.role==="admin"&&r.status==="pending"?'<button type="button" class="text-button" data-reservation-state="confirmed" data-reservation="'+r.id+'">确认预约</button>':'')+(own&&r.source!=="course"&&["pending","confirmed"].includes(r.status)?'<button type="button" class="text-button" data-reservation-state="cancelled" data-reservation="'+r.id+'">取消预约</button>':'');
+        return '<article class="workflow-reservation"><div class="workflow-reservation-top"><span class="workflow-status">'+esc(labels[r.status]||r.status)+'</span><time>'+esc(dateTime(r.created_at))+'</time></div><div class="workflow-reservation-main"><h4>'+esc(device)+'</h4><span>'+esc(r.device_no)+'</span></div><div class="workflow-reservation-meta"><span>'+esc(r.source==="course"?new Date(r.starts_at).toLocaleDateString("zh-CN"):dateTime(r.starts_at))+ (r.source==="course"?" · 全天登记":' — '+esc(dateTime(r.ends_at)))+'</span><strong>'+esc(own?"我的预约":window.AuthService.accountName(r.owner_id))+'</strong></div><p class="reservation-purpose">用途：'+esc(r.purpose)+'</p><div class="reservation-actions">'+buttons+coordination+'</div></article>';
       }).join(""):'<p class="workflow-empty">暂无预约记录。</p>';
       $$("[data-coordination]").forEach(b=>b.addEventListener("click",async()=>{try{await window.AuthService.rest("reservations",{method:"PATCH",query:{id:"eq."+b.dataset.coordination},body:{allow_coordination:b.dataset.allow==="true"},prefer:"return=representation"});await refresh();}catch(e){feedback("设置失败，请重试。",true);}}));
       $$('[data-reservation-state]').forEach(b=>b.addEventListener("click",()=>updateReservation(b.dataset.reservation,b.dataset.reservationState)));
