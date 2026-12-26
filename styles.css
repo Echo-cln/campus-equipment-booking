@@ -2597,3 +2597,20 @@ body[data-page="adminServices"] .service-desk{display:block!important}
 body[data-page="adminServices"] .admin-service{margin-top:20px}
 .account-records{margin-top:24px}
 .account-records .workflow-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+
+/* Keep the active calendar and record actions clearly visible. */
+.calendar-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.today-button{min-height:34px;padding:6px 12px;font-size:13px}
+.usage-heading h2{margin-bottom:3px}
+#backToDaily{padding:3px 0;font-size:13px;color:#526b59}
+.stats-period-toolbar{flex-wrap:wrap;gap:12px}
+#exportStats{order:3;margin-left:auto;white-space:nowrap}
+.calendar-days.is-day-view{grid-template-columns:minmax(0,1fr)!important}
+.calendar-grid.is-day-view .calendar-weekdays{display:none!important}
+.calendar-days.is-day-view .calendar-day{min-height:112px}
+.admin-device-row .select-control{grid-column:5;width:100%;max-width:130px}
+.admin-device-row .select-trigger{min-height:34px;padding:6px 27px 6px 8px;font-size:12px}
+.admin-device-row .select-popup{left:auto;right:0}
+.admin-device-list:has(.select-popup:not([hidden])){overflow:visible}
+.calendar-panel:has(.select-popup:not([hidden])){overflow:visible}
+@media(max-width:760px){.admin-device-row .select-control{grid-column:2/-1;grid-row:2;max-width:170px}#exportStats{margin-left:0}.calendar-title-row h2{font-size:20px}}
