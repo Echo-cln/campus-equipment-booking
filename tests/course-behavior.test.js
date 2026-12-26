@@ -5,7 +5,7 @@ const requests=[];
 let fail = false, conflicts = false;
 const window = {SITE_CONFIG:{courseApiBaseUrl:"http://localhost/course-api"}};
 const devices=[{No:"D-1",Name:"工作站",UseCount:3},{No:"D-2",Name:"打印机",UseCount:1}];
-const context={window,URL,Date,AbortController,setTimeout,clearTimeout,console,localStorage:{
+const context={window,URL,Date,TypeError,AbortController,setTimeout,clearTimeout,console,localStorage:{
   getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k),
   get length(){return data.size},key:i=>Array.from(data.keys())[i]
 }, fetch:async raw=>{
@@ -16,6 +16,7 @@ const context={window,URL,Date,AbortController,setTimeout,clearTimeout,console,l
   if(endpoint==="getDevices") result=devices;
   else if(endpoint==="getRecordByDate") result=[{No:"D-1",UseDate:"2026-12-25",RegTime:"2026-12-25T10:00:00"}];
   else if(endpoint==="getRecordByNo") result=[{No:"D-1",UseDate:"2026-12-25",RegTime:"2026-12-25T09:00:00"},{No:"D-1",UseDate:"2026-12-24",RegTime:"2026-12-26T09:00:00"}];
+  else if(endpoint==="getDeviceNo") result=devices.map(d=>d.No);
   else if(endpoint==="regDevice") result=conflicts?[u.searchParams.get("UseDates")]:[];
   else throw Error(endpoint);
   return {ok:true,headers:{get:()=>"application/json"},text:async()=>JSON.stringify(result)};
@@ -30,18 +31,42 @@ vm.runInNewContext(fs.readFileSync(require("node:path").join(__dirname,"../cloud
   await assert.rejects(api.registerDevice({deviceId:"D-1",dates:[future,future]}),/不重复/);
   assert.equal(requests.length,0);
   const devicesResult=await service.getDevices();assert.equal(devicesResult.data.total,2);assert.equal(service.online,true);
+  assert.deepEqual(Array.from((await service.getDeviceNos()).data),["D-1","D-2"]);
+  const cumulative=await service.getStatistics({deviceIds:["D-1","D-2"]});
+  assert.equal(cumulative.data.reduce((sum,d)=>sum+d.UseCount,0),4);
+  const range=await service.getRangeStatistics({deviceIds:["D-1"],start:"2026-12-25",end:"2026-12-25"});
+  assert.equal(range.data.items[0].UseCount,1);
+  const calendar=await service.getCalendar({year:2026,month:12,deviceId:"D-1",rangeStart:"2026-12-25",rangeEnd:"2026-12-25"});
+  assert.equal(calendar.data.length,1);
+  assert.equal(calendar.data[0].date,"2026-12-25");
   const idle=await api.getDailyUsage({date:"2026-12-25",status:"idle"});assert.equal(idle.data.items[0].No,"D-2");
   const history=await api.getDeviceHistory("D-1",{page:1,pageSize:1});assert.equal(history.data.items[0].UseDate,"2026-12-24");
+  assert.equal(history.data.total,2);
+  const historyNext=await api.getDeviceHistory("D-1",{page:2,pageSize:1});
+  assert.equal(historyNext.data.items[0].UseDate,"2026-12-25");
+  const occupied=await api.getDailyUsage({date:"2026-12-25",status:"used",page:1,pageSize:1});
+  assert.equal(occupied.data.total,1);assert.equal(occupied.data.items[0].No,"D-1");
+  const emptyPage=await api.getDailyUsage({date:"2026-12-25",status:"used",page:2,pageSize:1});
+  assert.equal(emptyPage.data.items.length,0);
   fail=true;const offline=await service.checkHealth();assert.equal(offline.stale,true);assert.equal(service.online,false);
   fail=false;assert.equal((await service.checkHealth()).stale,false);
   conflicts=true;await assert.rejects(api.registerDevice({deviceId:"D-1",dates:[future]}),e=>e.conflicts[0]===future);
   conflicts=false;await api.registerDevice({deviceId:"D-1",dates:[future]});
   assert.equal(requests.at(-1).params.UseDates,future);
+  const multi=Array.from({length:6},(_,i)=>{const d=new Date(tomorrow);d.setDate(d.getDate()+i);return api.dateKey(d);});
+  const countBefore=requests.length;
+  await assert.rejects(api.registerDevice({deviceId:"D-1",dates:multi}),/1 至 5/);
+  assert.equal(requests.length,countBefore);
+  await api.registerDevice({deviceId:"D-1",dates:multi.slice(0,5).reverse()});
+  assert.equal(requests.at(-1).params.UseDates,multi.slice(0,5).join(","));
   fail=true;
   assert.equal((await service.getDevices()).stale,true,"successful booking retains verified offline snapshots");
   const cachedCalendar=await api.getCalendar({year:2026,month:12,deviceId:"D-1",rangeStart:"2026-12-24",rangeEnd:"2026-12-25"});
   assert.equal(cachedCalendar.stale,true);
   assert.equal(cachedCalendar.data.length,2);
+  const cachedDaily=await api.getDailyUsage({date:"2026-12-25",status:"used"});
+  assert.equal(cachedDaily.stale,true);assert.equal(cachedDaily.data.total,1);
+  await assert.rejects(api.getDailyUsage({date:"2001-01-01",status:"used"}),/无法连接/);
   fail=false;
   console.log("PASS: expired, duplicate, real request contract, conflicts, history ordering, idle difference, offline health, recovery");
 })().catch(e=>{console.error(e);process.exitCode=1;});
