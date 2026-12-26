@@ -1,5 +1,5 @@
 /* Course service is authoritative for equipment and date registration.
-   Supabase contributes optional equipment metadata only for authenticated users. */
+   Local account storage contributes optional equipment metadata. */
 (function () {
   "use strict";
   let reachable = false;
@@ -9,7 +9,7 @@
     available:row.available===true?true:row.available===false?false:(row.status==="available"?true:["maintenance","disabled","fault","broken"].includes(row.status)?false:null),
     status:row.status||"unknown", condition:row.condition||""
   });
-  async function enrichWithCloudMetadata(rows) {
+  async function enrichWithLocalMetadata(rows) {
     if (!window.AuthService?.configured || !window.AuthService.hasSession) return rows;
     try {
       const metadata=await window.AuthService.rest("equipment",{query:{select:"device_no,category,location,model,open_hours,max_duration_minutes,status,status_note,description"}});
@@ -34,7 +34,7 @@
     async getDevices(){
       try{
         const result=await window.CourseApi.getDevices();
-        const rows=await enrichWithCloudMetadata(result.data.items);
+        const rows=await enrichWithLocalMetadata(result.data.items);
         reachable=!result.stale;
         return{data:{items:rows.map(deviceMap),total:result.data.total},stale:result.stale};
       }catch(error){reachable=false;throw error;}
