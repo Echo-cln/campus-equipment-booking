@@ -37,5 +37,11 @@ vm.runInNewContext(fs.readFileSync(require("node:path").join(__dirname,"../cloud
   conflicts=true;await assert.rejects(api.registerDevice({deviceId:"D-1",dates:[future]}),e=>e.conflicts[0]===future);
   conflicts=false;await api.registerDevice({deviceId:"D-1",dates:[future]});
   assert.equal(requests.at(-1).params.UseDates,future);
+  fail=true;
+  assert.equal((await service.getDevices()).stale,true,"successful booking retains verified offline snapshots");
+  const cachedCalendar=await api.getCalendar({year:2026,month:12,deviceId:"D-1",rangeStart:"2026-12-24",rangeEnd:"2026-12-25"});
+  assert.equal(cachedCalendar.stale,true);
+  assert.equal(cachedCalendar.data.length,2);
+  fail=false;
   console.log("PASS: expired, duplicate, real request contract, conflicts, history ordering, idle difference, offline health, recovery");
 })().catch(e=>{console.error(e);process.exitCode=1;});
